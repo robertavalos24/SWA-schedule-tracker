@@ -1,5 +1,5 @@
 import { LogEntry, FmlaCase, Settings, CardPrefs, LogsState, MidCountsState } from '../types';
-import { autoAssignWorkedHolidays, isConsecutiveDtDay } from './calculations';
+import { autoAssignWorkedHolidays, isConsecutiveDtDay, parseSurgeOtRule, formatMultiplierValue } from './calculations';
 
 export const parseCSVLine = (text: string) => {
   const ret = []; let cur = ''; let inQuote = false;
@@ -39,11 +39,18 @@ export const exportCSV = async (logs: LogsState) => {
     if(!Array.isArray(logs[d])) return;
     logs[d].forEach(e => {
       let ruleStr = "Standard (1.5x)";
-      let isDt = e.otRule === 'dt' || e.otRule === 'double';
-      if (!isDt && isConsecutiveDtDay(d, logs)) {
-        isDt = true;
+      const surge = e.type === 'OT' ? parseSurgeOtRule(e.otRule) : null;
+      let isDt = false;
+      if (surge) {
+        const modeLabel = surge.mode === 'upgrade' ? 'Upgrade' : 'Pickup';
+        ruleStr = `Surge (${formatMultiplierValue(surge.multiplier)}x ${modeLabel})`;
+      } else {
+        isDt = e.otRule === 'dt' || e.otRule === 'double';
+        if (!isDt && isConsecutiveDtDay(d, logs)) {
+          isDt = true;
+        }
+        if (isDt) ruleStr = "Double Time (2x)";
       }
-      if (isDt) ruleStr = "Double Time (2x)";
       csv += `${d},${e.type === 'OT' && isDt ? 'DT' : e.type},${e.hrs},${e.prem ? "Yes" : "No"},${ruleStr}\n`;
     });
   });

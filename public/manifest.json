@@ -1,10 +1,10 @@
 {
   "id": "/",
   "name": "LUV TRACKER",
-  "short_name": "LUV TRACKER",
+  "short_name": "LUV Tracker",
   "description": "Southwest Airlines Schedule & Attendance Tracking",
-  "theme_color": "#00467F",
-  "background_color": "#00467F",
+  "theme_color": "#080E1E",
+  "background_color": "#080E1E",
   "display": "standalone",
   "display_override": ["standalone", "minimal-ui", "browser"],
   "start_url": "/",

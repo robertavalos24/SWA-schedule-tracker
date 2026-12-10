@@ -79,6 +79,53 @@ export const getTier = (hireStr: string, targetY: number, targetM: number, empLe
   return reversedTiers.find(t => diff >= t.y) || tiers[0];
 };
 
+export type SurgeOtMode = 'pickup' | 'upgrade';
+
+export interface SurgeOtParsed {
+  mode: SurgeOtMode;
+  multiplier: number;
+  effectiveMultiplier: number;
+}
+
+export interface SurgeBreakdownItem {
+  key: string;
+  mode: SurgeOtMode;
+  multiplier: number;
+  effectiveMultiplier: number;
+  hrs: number;
+  pay: number;
+}
+
+export const formatMultiplierValue = (mult: number): string => {
+  if (!Number.isFinite(mult)) return '2.5';
+  const rounded = Math.round(mult * 100) / 100;
+  return Number.isInteger(rounded) ? `${rounded}.0` : String(rounded);
+};
+
+export const formatCompactMultiplier = (mult: number): string => {
+  if (!Number.isFinite(mult)) return '2.5x';
+  const rounded = Math.round(mult * 100) / 100;
+  return `${rounded}x`;
+};
+
+export const formatSurgeOtRule = (multiplier: number, mode: SurgeOtMode = 'pickup'): string => {
+  const safeMult = Math.min(10, Math.max(1.05, Math.round((Number(multiplier) || 2.5) * 100) / 100));
+  return `${mode === 'upgrade' ? 'upg' : 'mult'}_${safeMult}`;
+};
+
+export const parseSurgeOtRule = (otRule?: string): SurgeOtParsed | null => {
+  if (!otRule || typeof otRule !== 'string') return null;
+  const m = otRule.trim().match(/^(mult|upg)_(\d+(?:\.\d+)?)$/);
+  if (!m) return null;
+  const rawMult = parseFloat(m[2]);
+  if (!Number.isFinite(rawMult) || rawMult <= 1) return null;
+  const multiplier = Math.min(10, Math.max(1.05, Math.round(rawMult * 100) / 100));
+  const mode: SurgeOtMode = m[1] === 'upg' ? 'upgrade' : 'pickup';
+  const effectiveMultiplier =
+    mode === 'upgrade' ? Math.max(0, Math.round((multiplier - 1) * 100) / 100) : multiplier;
+  return { mode, multiplier, effectiveMultiplier };
+};
+
 const dtEligibleCache = new WeakMap<LogsState, Record<string, boolean>>();
 
 export const isConsecutiveDtDay = (dateStr: string, logs: LogsState): boolean => {
@@ -95,7 +142,9 @@ export const isConsecutiveDtDay = (dateStr: string, logs: LogsState): boolean =>
   }
   
   const currentLogs = logs[dateStr] || [];
-  const hasStraightTime = currentLogs.some(l => l.type.startsWith('WORK-'));
+  const hasStraightTime = currentLogs.some(
+    l => l.type.startsWith('WORK-') || (l.type === 'OT' && parseSurgeOtRule(l.otRule)?.mode === 'upgrade')
+  );
   if (hasStraightTime) {
     cacheForLogs[dateStr] = false;
     return false;
@@ -107,13 +156,16 @@ export const isConsecutiveDtDay = (dateStr: string, logs: LogsState): boolean =>
   const prevDateStr = checkDate.toISOString().split('T')[0];
   const prevLogs = logs[prevDateStr] || [];
   
-  const prevHasStraightTime = prevLogs.some(l => l.type.startsWith('WORK-'));
+  const prevHasStraightTime = prevLogs.some(
+    l => l.type.startsWith('WORK-') || (l.type === 'OT' && parseSurgeOtRule(l.otRule)?.mode === 'upgrade')
+  );
   if (prevHasStraightTime) {
     cacheForLogs[dateStr] = false;
     return false;
   }
 
   const prevOtHrs = prevLogs.reduce((sum, l) => {
+    if (l.type === 'OT' && parseSurgeOtRule(l.otRule)?.mode === 'upgrade') return sum;
     if (l.type === 'OT' || l.type === 'DT') return sum + (parseFloat(l.hrs as any) || 0);
     return sum;
   }, 0);
@@ -655,8 +707,9 @@ export const calculatePay = (y: number, m: number, day: number, logs: LogsState,
     end = new Date(prevY, prevM + 1, 0); 
   }
   
-  let otAmt = 0, dtAmt = 0, holPay = 0, totalLoss = 0, wopLoss = 0, fmlaUnpLoss = 0, infractionLoss = 0;
-  let otHrs = 0, dtHrs = 0, holHrs = 0;
+  let otAmt = 0, dtAmt = 0, surgeAmt = 0, holPay = 0, totalLoss = 0, wopLoss = 0, fmlaUnpLoss = 0, infractionLoss = 0;
+  let otHrs = 0, dtHrs = 0, surgeHrs = 0, surgePickupHrs = 0, holHrs = 0;
+  const surgeBreakdownMap: Record<string, SurgeBreakdownItem> = {};
   let totalHrsWorked = 0, totalUnpaidHrs = 0;
 
   const mKey = y + '-' + m;
@@ -765,8 +818,13 @@ export const calculatePay = (y: number, m: number, day: number, logs: LogsState,
         if(!e.type) return;
         const h = parseFloat(e.hrs as any) || 0;
         
-        if (e.type.startsWith('WORK') || e.type === 'OT' || e.type === 'DT') {
+        const surgeInfo = e.type === 'OT' ? parseSurgeOtRule(e.otRule) : null;
+        if (e.type.startsWith('WORK') || e.type === 'DT') {
           totalHrsWorked += h;
+        } else if (e.type === 'OT') {
+          if (!(surgeInfo?.mode === 'upgrade' && hasRegularShift)) {
+            totalHrsWorked += h;
+          }
         }
 
         if (['WOP', 'UNPAID-UNSCHED'].includes(e.type)) {
@@ -829,36 +887,61 @@ export const calculatePay = (y: number, m: number, day: number, logs: LogsState,
 
         if (e.type === 'HOL-W') { holPay += (h * hrVal); extra += (h * hrVal); holHrs += h; }
         if (e.type === 'OT' || e.type === 'DT') {
-          const otMult = 1.5;
-          const dtMult = 2.0;
+          if (surgeInfo) {
+            const thisSurge = h * hrVal * surgeInfo.effectiveMultiplier;
+            surgeAmt += thisSurge;
+            extra += thisSurge;
+            surgeHrs += h;
+            if (surgeInfo.mode === 'pickup') {
+              surgePickupHrs += h;
+              runningDailyTotal += h;
+              runningDailyOtTotal += h;
+            }
+            const bKey = `${surgeInfo.mode}_${surgeInfo.multiplier}`;
+            if (!surgeBreakdownMap[bKey]) {
+              surgeBreakdownMap[bKey] = {
+                key: bKey,
+                mode: surgeInfo.mode,
+                multiplier: surgeInfo.multiplier,
+                effectiveMultiplier: surgeInfo.effectiveMultiplier,
+                hrs: 0,
+                pay: 0,
+              };
+            }
+            surgeBreakdownMap[bKey].hrs += h;
+            surgeBreakdownMap[bKey].pay += thisSurge;
+          } else {
+            const otMult = 1.5;
+            const dtMult = 2.0;
 
-          let isDt = e.type === 'DT' || e.otRule === 'dt' || e.otRule === 'double';
-          if (!isDt && isConsecutiveDtDay(ds, logs)) {
-            isDt = true;
-          }
-          
-          let thisOt = 0, thisDt = 0;
-          if (isDt) { 
-            thisDt = h * hrVal * dtMult; dtAmt += thisDt; extra += thisDt; dtHrs += h;
-          }
-          else { 
-            // Trigger DT after 12 total hours for the day OR 8 total OT hours for the day
-            const rule = getActiveRule(new Date(y, m, day), settings);
-            const dtTotalHrs = parseInt(rule.dtThresholdTotalHrs) || 12;
-            const dtOtHrs = parseInt(rule.dtThresholdOtHrs) || 8;
-            const remainingTo12Total = Math.max(0, dtTotalHrs - runningDailyTotal);
-            const remainingTo8Ot = Math.max(0, dtOtHrs - runningDailyOtTotal);
-            const splitAt = Math.min(remainingTo12Total, remainingTo8Ot);
+            let isDt = e.type === 'DT' || e.otRule === 'dt' || e.otRule === 'double';
+            if (!isDt && isConsecutiveDtDay(ds, logs)) {
+              isDt = true;
+            }
+            
+            let thisOt = 0, thisDt = 0;
+            if (isDt) { 
+              thisDt = h * hrVal * dtMult; dtAmt += thisDt; extra += thisDt; dtHrs += h;
+            }
+            else { 
+              // Trigger DT after 12 total hours for the day OR 8 total OT hours for the day
+              const rule = getActiveRule(new Date(y, m, day), settings);
+              const dtTotalHrs = parseInt(rule.dtThresholdTotalHrs) || 12;
+              const dtOtHrs = parseInt(rule.dtThresholdOtHrs) || 8;
+              const remainingTo12Total = Math.max(0, dtTotalHrs - runningDailyTotal);
+              const remainingTo8Ot = Math.max(0, dtOtHrs - runningDailyOtTotal);
+              const splitAt = Math.min(remainingTo12Total, remainingTo8Ot);
 
-            const otH = Math.min(h, splitAt);
-            const dtH = Math.max(0, h - splitAt);
-            thisOt = (otH * hrVal * otMult); 
-            thisDt = (dtH * hrVal * dtMult); 
-            otAmt += thisOt; dtAmt += thisDt; extra += (thisOt + thisDt); 
-            otHrs += otH; dtHrs += dtH;
+              const otH = Math.min(h, splitAt);
+              const dtH = Math.max(0, h - splitAt);
+              thisOt = (otH * hrVal * otMult); 
+              thisDt = (dtH * hrVal * dtMult); 
+              otAmt += thisOt; dtAmt += thisDt; extra += (thisOt + thisDt); 
+              otHrs += otH; dtHrs += dtH;
+            }
+            runningDailyTotal += h;
+            runningDailyOtTotal += h;
           }
-          runningDailyTotal += h;
-          runningDailyOtTotal += h;
         }
       });
     }
@@ -885,91 +968,24 @@ export const calculatePay = (y: number, m: number, day: number, logs: LogsState,
 
   const k401Ded = gross * (k401Pct / 100);
 
-  let taxAmt = 0;
-  let ficaAmt = 0;
-  let fedTaxAmt = 0;
-  let texasStateTaxAmt = 0;
-
-  if (settings.enableTaxes === 'true') {
-    // 1. FICA calculation: 7.65% of gross pay (Social Security 6.2%, Medicare 1.45%)
-    ficaAmt = gross * 0.0765;
-
-    // 2. Federal Income Tax calculation based on annualized wages
-    if (settings.fedTaxExempt !== 'true') {
-      const annualizedGross = gross * 24;
-      const annualizedK401 = k401Ded * 24;
-      const preTaxAnnualIncome = Math.max(0, annualizedGross - annualizedK401);
-
-      // Standard deductions for tax filing status
-      let stdDeduction = 15000;
-      if (settings.taxFilingStatus === 'married') {
-        stdDeduction = 30000;
-      } else if (settings.taxFilingStatus === 'hoh') {
-        stdDeduction = 22500;
-      }
-
-      const taxableIncome = Math.max(0, preTaxAnnualIncome - stdDeduction);
-
-      // Compute marginal tax using standard tax brackets
-      let annualFedTax = 0;
-      if (settings.taxFilingStatus === 'married') {
-        // Married Joint Brackets
-        if (taxableIncome <= 23200) {
-          annualFedTax = taxableIncome * 0.10;
-        } else if (taxableIncome <= 94300) {
-          annualFedTax = (23200 * 0.10) + (taxableIncome - 23200) * 0.12;
-        } else if (taxableIncome <= 201050) {
-          annualFedTax = (23200 * 0.10) + (71100 * 0.12) + (taxableIncome - 94300) * 0.22;
-        } else {
-          annualFedTax = (23200 * 0.10) + (71100 * 0.12) + (106750 * 0.22) + (taxableIncome - 201050) * 0.24;
-        }
-      } else if (settings.taxFilingStatus === 'hoh') {
-        // Head of Household Brackets
-        if (taxableIncome <= 16550) {
-          annualFedTax = taxableIncome * 0.10;
-        } else if (taxableIncome <= 63100) {
-          annualFedTax = (16550 * 0.10) + (taxableIncome - 16550) * 0.12;
-        } else if (taxableIncome <= 100500) {
-          annualFedTax = (16550 * 0.10) + (46550 * 0.12) + (taxableIncome - 63100) * 0.22;
-        } else {
-          annualFedTax = (16550 * 0.10) + (46550 * 0.12) + (37400 * 0.22) + (taxableIncome - 100500) * 0.24;
-        }
-      } else {
-        // Single Brackets
-        if (taxableIncome <= 11600) {
-          annualFedTax = taxableIncome * 0.10;
-        } else if (taxableIncome <= 47150) {
-          annualFedTax = (11600 * 0.10) + (taxableIncome - 11600) * 0.12;
-        } else if (taxableIncome <= 100525) {
-          annualFedTax = (11600 * 0.10) + (35550 * 0.12) + (taxableIncome - 47150) * 0.22;
-        } else {
-          annualFedTax = (11600 * 0.10) + (35550 * 0.12) + (53375 * 0.22) + (taxableIncome - 100525) * 0.24;
-        }
-      }
-
-      // Child tax credit: $2000 per child/dependent
-      const numChildren = parseInt(settings.taxDependents) || 0;
-      const childCreditAllowance = numChildren * 2000;
-      annualFedTax = Math.max(0, annualFedTax - childCreditAllowance);
-
-      fedTaxAmt = annualFedTax / 24;
-    }
-
-    // Texas state tax rate: 0.00%
-    texasStateTaxAmt = 0;
-
-    taxAmt = ficaAmt + fedTaxAmt + texasStateTaxAmt;
-  }
+  const { taxAmt, ficaAmt, fedTaxAmt, texasStateTaxAmt } = computePaycheckTaxes(gross, k401Ded, settings);
 
   const estimatedNet = gross - k401Ded - insuranceAmt - taxAmt;
+
+  const surgeBreakdown = Object.values(surgeBreakdownMap).sort((a, b) => b.multiplier - a.multiplier);
 
   return { 
     net: gross, 
     basePay, 
     ot: otAmt, 
     dt: dtAmt, 
+    surge: surgeAmt,
+    surgeHrs,
+    surgePickupHrs,
+    surgeBreakdown,
     holPay, 
     midAmt, 
+    midDates,
     totalLoss, 
     wopLoss, 
     fmlaUnpLoss, 
@@ -1445,7 +1461,7 @@ export const calculate = (y: number, m: number, logs: LogsState, midCounts: MidC
     }
   }
 
-  let yg = 0, otYearAmt = 0, dtYearAmt = 0, holYearPay = 0, wopYearLoss = 0, fmlaUnpYearLoss = 0, infractionYearLoss = 0, totalYearLoss = 0;
+  let yg = 0, otYearAmt = 0, dtYearAmt = 0, surgeYearAmt = 0, surgeYearHrs = 0, holYearPay = 0, wopYearLoss = 0, fmlaUnpYearLoss = 0, infractionYearLoss = 0, totalYearLoss = 0;
   let k401YearDed = 0, insuranceYearAmt = 0, estimatedNetYear = 0;
   if (!skipPayCalculations) {
     for(let mo=0; mo<12; mo++) {
@@ -1453,6 +1469,8 @@ export const calculate = (y: number, m: number, logs: LogsState, midCounts: MidC
       yg += (p5.net || 0) + (p20.net || 0); 
       otYearAmt += (p5.ot || 0) + (p20.ot || 0); 
       dtYearAmt += (p5.dt || 0) + (p20.dt || 0); 
+      surgeYearAmt += (p5.surge || 0) + (p20.surge || 0);
+      surgeYearHrs += (p5.surgeHrs || 0) + (p20.surgeHrs || 0);
       holYearPay += (p5.holPay || 0) + (p20.holPay || 0); 
       wopYearLoss += (p5.wopLoss || 0) + (p20.wopLoss || 0);
       fmlaUnpYearLoss += (p5.fmlaUnpLoss || 0) + (p20.fmlaUnpLoss || 0);
@@ -1466,7 +1484,7 @@ export const calculate = (y: number, m: number, logs: LogsState, midCounts: MidC
   
   const sti = parseFloat(settings.stiBonus) || 0;
 
-  return { ptoStart, ptoEnd, holStart, holEnd, midMonthCount, midMonthAmt, midYearAmt, yg, otYearAmt, dtYearAmt, holYearPay, wopYearLoss, fmlaUnpYearLoss, infractionYearLoss, totalYearLoss, currentTier: lastEffectiveTier, sti, uuCount, k401YearDed, insuranceYearAmt, estimatedNetYear };
+  return { ptoStart, ptoEnd, holStart, holEnd, midMonthCount, midMonthAmt, midYearAmt, yg, otYearAmt, dtYearAmt, surgeYearAmt, surgeYearHrs, holYearPay, wopYearLoss, fmlaUnpYearLoss, infractionYearLoss, totalYearLoss, currentTier: lastEffectiveTier, sti, uuCount, k401YearDed, insuranceYearAmt, estimatedNetYear };
 };
 
 export const getRollingYearStats = (y: number, m: number, logs: LogsState, settings: Settings, asOfDate?: Date) => {
@@ -1715,10 +1733,22 @@ export const getOtDtSplit = (e: LogEntry, dayLogs?: LogEntry[], settings?: any, 
       if (isMatch) break;
       
       if (log.type === 'OT' || log.type === 'DT') {
-        runningDailyTotal += (parseFloat(log.hrs as any) || 0);
-        runningDailyOtTotal += (parseFloat(log.hrs as any) || 0);
+        const logSurge = log.type === 'OT' ? parseSurgeOtRule(log.otRule) : null;
+        if (logSurge?.mode !== 'upgrade') {
+          runningDailyTotal += (parseFloat(log.hrs as any) || 0);
+          runningDailyOtTotal += (parseFloat(log.hrs as any) || 0);
+        }
       }
     }
+  }
+
+  if (e.type === 'OT' && parseSurgeOtRule(e.otRule)) {
+    const surgeResult: OtDtSplit = { otH: 0, dtH: 0 };
+    if (logs && dateStr && (e as any)._origIdx !== undefined) {
+      const cacheForLogs = otDtSplitCache.get(logs)!;
+      cacheForLogs[dateStr][(e as any)._origIdx] = surgeResult;
+    }
+    return surgeResult;
   }
 
   let isDt = e.type === 'DT' || e.otRule === 'dt' || e.otRule === 'double';
@@ -1734,10 +1764,10 @@ export const getOtDtSplit = (e: LogEntry, dayLogs?: LogEntry[], settings?: any, 
   } else {
     const targetDate = dateStr ? new Date(dateStr + "T00:00:00") : new Date();
     const rule = getActiveRule(targetDate, settings);
-            const dtTotalHrs = parseInt(rule.dtThresholdTotalHrs) || 12;
-            const dtOtHrs = parseInt(rule.dtThresholdOtHrs) || 8;
-            const remainingTo12Total = Math.max(0, dtTotalHrs - runningDailyTotal);
-            const remainingTo8Ot = Math.max(0, dtOtHrs - runningDailyOtTotal);
+    const dtTotalHrs = parseInt(rule.dtThresholdTotalHrs) || 12;
+    const dtOtHrs = parseInt(rule.dtThresholdOtHrs) || 8;
+    const remainingTo12Total = Math.max(0, dtTotalHrs - runningDailyTotal);
+    const remainingTo8Ot = Math.max(0, dtOtHrs - runningDailyOtTotal);
     const splitAt = Math.min(remainingTo12Total, remainingTo8Ot);
 
     const otH = Math.min(h, splitAt);
@@ -1759,13 +1789,19 @@ export const getBlockLabel = (e: LogEntry, dayLogs?: LogEntry[], shortFormat: bo
   let typeName = e.type;
   
   if (e.type === 'OT') {
-    const { otH, dtH } = getOtDtSplit(e, dayLogs, settings, logs, dateStr);
-    if (otH === 0 && dtH > 0) {
-      typeName = 'DT';
-    } else if (otH > 0 && dtH > 0) {
-      typeName = 'OT/DT';
+    const surge = parseSurgeOtRule(e.otRule);
+    if (surge) {
+      const mLabel = formatCompactMultiplier(surge.multiplier);
+      typeName = surge.mode === 'upgrade' ? `UPG ${mLabel}` : `OT ${mLabel}`;
     } else {
-      typeName = 'OT';
+      const { otH, dtH } = getOtDtSplit(e, dayLogs, settings, logs, dateStr);
+      if (otH === 0 && dtH > 0) {
+        typeName = 'DT';
+      } else if (otH > 0 && dtH > 0) {
+        typeName = 'OT/DT';
+      } else {
+        typeName = 'OT';
+      }
     }
   }
   
@@ -1814,6 +1850,10 @@ export const getBlockClass = (e: LogEntry, dayLogs?: LogEntry[], settings?: any,
   if (['UNPTO', 'UNPAID-UNSCHED', 'TARDY', 'NO-SHOW', 'WOP'].includes(e.type)) return 'INF';
   
   if (e.type === 'OT') {
+    const surge = parseSurgeOtRule(e.otRule);
+    if (surge) {
+      return surge.mode === 'upgrade' ? 'SURGE-UPG' : 'SURGE';
+    }
     const { otH, dtH } = getOtDtSplit(e, dayLogs, settings, logs, dateStr);
     if (otH === 0 && dtH > 0) {
       return 'DT';
@@ -1852,6 +1892,18 @@ export const getBlockTooltip = (e: LogEntry, fmlaCases: any[], dayLogs?: LogEntr
   }
   
   if (e.type === 'OT' || e.type === 'DT') {
+    const surge = e.type === 'OT' ? parseSurgeOtRule(e.otRule) : null;
+    if (surge) {
+      const mStr = formatMultiplierValue(surge.multiplier);
+      const effStr = formatMultiplierValue(surge.effectiveMultiplier);
+      if (surge.mode === 'upgrade') {
+        tooltip += `\nScheduled Shift Upgrade: ${hrsDisp}h @ ${mStr}x total (+${effStr}x above base salary)`;
+      } else {
+        tooltip += `\nSurge Overtime Pickup: ${hrsDisp}h @ ${mStr}x`;
+      }
+      return tooltip;
+    }
+
     const otMult = '1.5';
     const dtMult = '2.0';
     
@@ -1924,10 +1976,14 @@ export const autoAssignWorkedHolidays = (logs: LogsState) => {
   for (const dStr in newLogs) {
     if (!Array.isArray(newLogs[dStr])) continue;
 
+    const dayHasWorkShift = newLogs[dStr].some(item => item.type && item.type.startsWith('WORK'));
+
     newLogs[dStr].forEach(e => {
       if (!e.type) return;
       // Only WORK, OT, or DT shifts can qualify for HOL-W
       if (!e.type.startsWith('WORK') && e.type !== 'OT' && e.type !== 'DT') return;
+      // Skip scheduled shift upgrades if a WORK shift on the same day already qualifies for HOL-W
+      if (e.type === 'OT' && parseSurgeOtRule(e.otRule)?.mode === 'upgrade' && dayHasWorkShift) return;
 
       const h = parseFloat(e.hrs as any) || 0;
       if (h <= 0) return;
@@ -1967,3 +2023,312 @@ export const autoAssignWorkedHolidays = (logs: LogsState) => {
 
   return newLogs;
 };
+
+export const computePaycheckTaxes = (gross: number, k401Ded: number, settings: Settings) => {
+  let taxAmt = 0;
+  let ficaAmt = 0;
+  let fedTaxAmt = 0;
+  let texasStateTaxAmt = 0;
+
+  if (settings.enableTaxes === 'true') {
+    const safeGross = Math.max(0, gross);
+    ficaAmt = safeGross * 0.0765;
+
+    if (settings.fedTaxExempt !== 'true') {
+      const annualizedGross = safeGross * 24;
+      const annualizedK401 = Math.max(0, k401Ded) * 24;
+      const preTaxAnnualIncome = Math.max(0, annualizedGross - annualizedK401);
+
+      let stdDeduction = 15000;
+      if (settings.taxFilingStatus === 'married') {
+        stdDeduction = 30000;
+      } else if (settings.taxFilingStatus === 'hoh') {
+        stdDeduction = 22500;
+      }
+
+      const taxableIncome = Math.max(0, preTaxAnnualIncome - stdDeduction);
+
+      let annualFedTax = 0;
+      if (settings.taxFilingStatus === 'married') {
+        if (taxableIncome <= 23200) {
+          annualFedTax = taxableIncome * 0.10;
+        } else if (taxableIncome <= 94300) {
+          annualFedTax = 23200 * 0.10 + (taxableIncome - 23200) * 0.12;
+        } else if (taxableIncome <= 201050) {
+          annualFedTax = 23200 * 0.10 + 71100 * 0.12 + (taxableIncome - 94300) * 0.22;
+        } else {
+          annualFedTax = 23200 * 0.10 + 71100 * 0.12 + 106750 * 0.22 + (taxableIncome - 201050) * 0.24;
+        }
+      } else if (settings.taxFilingStatus === 'hoh') {
+        if (taxableIncome <= 16550) {
+          annualFedTax = taxableIncome * 0.10;
+        } else if (taxableIncome <= 63100) {
+          annualFedTax = 16550 * 0.10 + (taxableIncome - 16550) * 0.12;
+        } else if (taxableIncome <= 100500) {
+          annualFedTax = 16550 * 0.10 + 46550 * 0.12 + (taxableIncome - 63100) * 0.22;
+        } else {
+          annualFedTax = 16550 * 0.10 + 46550 * 0.12 + 37400 * 0.22 + (taxableIncome - 100500) * 0.24;
+        }
+      } else {
+        if (taxableIncome <= 11600) {
+          annualFedTax = taxableIncome * 0.10;
+        } else if (taxableIncome <= 47150) {
+          annualFedTax = 11600 * 0.10 + (taxableIncome - 11600) * 0.12;
+        } else if (taxableIncome <= 100525) {
+          annualFedTax = 11600 * 0.10 + 35550 * 0.12 + (taxableIncome - 47150) * 0.22;
+        } else {
+          annualFedTax = 11600 * 0.10 + 35550 * 0.12 + 53375 * 0.22 + (taxableIncome - 100525) * 0.24;
+        }
+      }
+
+      const numChildren = parseInt(settings.taxDependents, 10) || 0;
+      const childCreditAllowance = numChildren * 2000;
+      annualFedTax = Math.max(0, annualFedTax - childCreditAllowance);
+
+      fedTaxAmt = annualFedTax / 24;
+    }
+
+    texasStateTaxAmt = 0;
+    taxAmt = ficaAmt + fedTaxAmt + texasStateTaxAmt;
+  }
+
+  return { taxAmt, ficaAmt, fedTaxAmt, texasStateTaxAmt };
+};
+
+export interface PaydayTarget {
+  y: number;
+  m: number; // 0-indexed month
+  d: 5 | 20;
+}
+
+export interface WhatIfSimulationInput {
+  otHrs: number;
+  dtHrs: number;
+  surgeHrs?: number;
+  surgeMult?: number;
+  surgeMode?: SurgeOtMode;
+  holWorkedHrs: number;
+  extraMidShifts: number;
+  wopHrs: number;
+  k401PctOverride: number | null;
+  previewTaxes: boolean;
+}
+
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+export const getNextUpcomingPayday = (fromDate: Date = new Date()): PaydayTarget => {
+  const y = fromDate.getFullYear();
+  const m = fromDate.getMonth();
+  const dom = fromDate.getDate();
+
+  if (dom <= 5) {
+    return { y, m, d: 5 };
+  }
+  if (dom <= 20) {
+    return { y, m, d: 20 };
+  }
+  if (m === 11) {
+    return { y: y + 1, m: 0, d: 5 };
+  }
+  return { y, m: m + 1, d: 5 };
+};
+
+export const stepPayday = (current: PaydayTarget, delta: -1 | 1): PaydayTarget => {
+  if (delta === 1) {
+    if (current.d === 5) {
+      return { y: current.y, m: current.m, d: 20 };
+    }
+    if (current.m === 11) {
+      return { y: current.y + 1, m: 0, d: 5 };
+    }
+    return { y: current.y, m: current.m + 1, d: 5 };
+  } else {
+    if (current.d === 20) {
+      return { y: current.y, m: current.m, d: 5 };
+    }
+    if (current.m === 0) {
+      return { y: current.y - 1, m: 11, d: 20 };
+    }
+    return { y: current.y, m: current.m - 1, d: 20 };
+  }
+};
+
+export const getPaydayMeta = (target: PaydayTarget) => {
+  const paydayLabel = `${SHORT_MONTHS[target.m]} ${target.d}, ${target.y}`;
+  if (target.d === 20) {
+    return {
+      paydayLabel,
+      periodLabel: `${SHORT_MONTHS[target.m]} 1–15, ${target.y}`,
+      refDateStr: `${target.y}-${String(target.m + 1).padStart(2, '0')}-08`,
+    };
+  }
+  let prevM = target.m - 1;
+  let prevY = target.y;
+  if (prevM < 0) {
+    prevM = 11;
+    prevY = target.y - 1;
+  }
+  const endDay = new Date(prevY, prevM + 1, 0).getDate();
+  return {
+    paydayLabel,
+    periodLabel: `${SHORT_MONTHS[prevM]} 16–${endDay}, ${prevY}`,
+    refDateStr: `${prevY}-${String(prevM + 1).padStart(2, '0')}-23`,
+  };
+};
+
+export const simulateWhatIfPaycheck = (
+  target: PaydayTarget,
+  logs: LogsState,
+  midCounts: MidCountsState,
+  settings: Settings,
+  levers: WhatIfSimulationInput
+) => {
+  const effectiveSettings: Settings = {
+    ...settings,
+    enableTaxes: levers.previewTaxes ? 'true' : 'false',
+  };
+
+  const { refDateStr, paydayLabel, periodLabel } = getPaydayMeta(target);
+  const { salary: currentSalary, level: currentLevel } = getEffectiveSalaryAndLevel(refDateStr, effectiveSettings);
+  const hrVal = currentSalary / 2080;
+  const midRate = getMidRate(currentLevel);
+
+  const baseline = calculatePay(target.y, target.m, target.d, logs, midCounts, effectiveSettings);
+
+  const otHrs = Math.max(0, Number(levers.otHrs) || 0);
+  const dtHrs = Math.max(0, Number(levers.dtHrs) || 0);
+  const surgeHrs = Math.max(0, Number(levers.surgeHrs) || 0);
+  const rawSurgeMult = Number(levers.surgeMult);
+  const surgeMult =
+    Number.isFinite(rawSurgeMult) && rawSurgeMult >= 1.05
+      ? Math.min(10, Math.round(rawSurgeMult * 100) / 100)
+      : 2.5;
+  const surgeMode: SurgeOtMode = levers.surgeMode === 'upgrade' ? 'upgrade' : 'pickup';
+  const effectiveSurgeMult =
+    surgeMode === 'upgrade'
+      ? Math.max(0, Math.round((surgeMult - 1) * 100) / 100)
+      : surgeMult;
+
+  const holWorkedHrs = Math.max(0, Number(levers.holWorkedHrs) || 0);
+  const extraMidShifts = Math.max(0, Number(levers.extraMidShifts) || 0);
+  const wopHrs = Math.max(0, Number(levers.wopHrs) || 0);
+
+  const addedOtPay = otHrs * hrVal * 1.5;
+  const addedDtPay = dtHrs * hrVal * 2.0;
+  const addedSurgePay = surgeHrs * hrVal * effectiveSurgeMult;
+  const addedHolPay = holWorkedHrs * hrVal * 1.0;
+  const addedMidPay = extraMidShifts * midRate;
+  const addedWopLoss = wopHrs * hrVal;
+
+  const simOtAmt = baseline.ot + addedOtPay;
+  const simDtAmt = baseline.dt + addedDtPay;
+  const simSurgeAmt = (baseline.surge || 0) + addedSurgePay;
+  const simHolPay = baseline.holPay + addedHolPay;
+  const simMidAmt = baseline.midAmt + addedMidPay;
+  const simTotalLoss = baseline.totalLoss + addedWopLoss;
+
+  const rawSimGross =
+    baseline.net + addedOtPay + addedDtPay + addedSurgePay + addedHolPay + addedMidPay - addedWopLoss;
+  const simGross = Math.max(0, rawSimGross);
+
+  const simK401Pct =
+    levers.k401PctOverride !== null && Number.isFinite(levers.k401PctOverride)
+      ? Math.min(75, Math.max(0, levers.k401PctOverride))
+      : baseline.k401Pct;
+
+  const simK401Ded = simGross * (simK401Pct / 100);
+  const simInsuranceAmt = baseline.insuranceAmt;
+
+  const {
+    taxAmt: simTaxAmt,
+    ficaAmt: simFicaAmt,
+    fedTaxAmt: simFedTaxAmt,
+  } = computePaycheckTaxes(simGross, simK401Ded, effectiveSettings);
+
+  const simEstimatedNet = simGross - simK401Ded - simInsuranceAmt - simTaxAmt;
+
+  const grossDelta = simGross - baseline.net;
+  const netDelta = simEstimatedNet - baseline.estimatedNet;
+  const taxDelta = simTaxAmt - baseline.taxAmt;
+  const k401Delta = simK401Ded - baseline.k401Ded;
+
+  const extraWorkedHrs = otHrs + dtHrs + (surgeMode === 'pickup' ? surgeHrs : 0);
+  const totalIncentiveHrs = otHrs + dtHrs + surgeHrs;
+  const effectiveNetPerExtraHr =
+    totalIncentiveHrs > 0 && wopHrs === 0 ? netDelta / totalIncentiveHrs : null;
+
+  return {
+    paydayLabel,
+    periodLabel,
+    currentSalary,
+    currentLevel,
+    hrVal,
+    midRate,
+    baseline: {
+      gross: baseline.net,
+      basePay: baseline.basePay,
+      ot: baseline.ot,
+      otHrs: baseline.otHrs,
+      dt: baseline.dt,
+      dtHrs: baseline.dtHrs,
+      surge: baseline.surge || 0,
+      surgeHrs: baseline.surgeHrs || 0,
+      holPay: baseline.holPay,
+      holHrs: baseline.holHrs,
+      midAmt: baseline.midAmt,
+      midCount: baseline.midCount,
+      stiAmt: baseline.stiAmt,
+      totalLoss: baseline.totalLoss,
+      k401Pct: baseline.k401Pct,
+      k401Ded: baseline.k401Ded,
+      insuranceAmt: baseline.insuranceAmt,
+      taxAmt: baseline.taxAmt,
+      ficaAmt: baseline.ficaAmt,
+      fedTaxAmt: baseline.fedTaxAmt,
+      estimatedNet: baseline.estimatedNet,
+    },
+    simulated: {
+      gross: simGross,
+      basePay: baseline.basePay,
+      ot: simOtAmt,
+      otHrs: baseline.otHrs + otHrs,
+      dt: simDtAmt,
+      dtHrs: baseline.dtHrs + dtHrs,
+      surge: simSurgeAmt,
+      surgeHrs: (baseline.surgeHrs || 0) + surgeHrs,
+      surgeMult,
+      surgeMode,
+      effectiveSurgeMult,
+      holPay: simHolPay,
+      holHrs: baseline.holHrs + holWorkedHrs,
+      midAmt: simMidAmt,
+      midCount: baseline.midCount + extraMidShifts,
+      stiAmt: baseline.stiAmt,
+      totalLoss: simTotalLoss,
+      k401Pct: simK401Pct,
+      k401Ded: simK401Ded,
+      insuranceAmt: simInsuranceAmt,
+      taxAmt: simTaxAmt,
+      ficaAmt: simFicaAmt,
+      fedTaxAmt: simFedTaxAmt,
+      estimatedNet: simEstimatedNet,
+    },
+    deltas: {
+      ot: addedOtPay,
+      dt: addedDtPay,
+      surge: addedSurgePay,
+      holPay: addedHolPay,
+      midAmt: addedMidPay,
+      totalLoss: addedWopLoss,
+      gross: grossDelta,
+      k401Ded: k401Delta,
+      taxAmt: taxDelta,
+      ficaAmt: simFicaAmt - baseline.ficaAmt,
+      fedTaxAmt: simFedTaxAmt - baseline.fedTaxAmt,
+      estimatedNet: netDelta,
+    },
+    extraWorkedHrs,
+    effectiveNetPerExtraHr,
+  };
+};
+

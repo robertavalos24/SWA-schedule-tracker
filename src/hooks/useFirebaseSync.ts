@@ -403,6 +403,12 @@ export interface SyncResult {
   rev: number;
 }
 
+export interface LatestSyncSnapshot {
+  data: any;
+  removedLogDates: string[];
+  restoredShiftIds: string[];
+}
+
 function isPreconditionConflictError(err: any): boolean {
   if (!err) return false;
   const status = err.status;
@@ -519,7 +525,8 @@ export const useFirebaseSync = () => {
       isAuthoritative = true,
       removedLogDates: string[] = [],
       restoredShiftIds: string[] = [],
-      suppressErrorEvent = false
+      suppressErrorEvent = false,
+      resolveLatestSnapshot?: () => LatestSyncSnapshot
     ): Promise<SyncResult> => {
       const activeUser = auth.currentUser || user;
       if (!activeUser) {
@@ -537,22 +544,6 @@ export const useFirebaseSync = () => {
       }
       const pathForWrite = `users/${targetUid}`;
       setCloudSyncState('syncing');
-
-      const sanitizedData = sanitizeForFirestore(data) || {};
-      const incomingDeletedIds: Record<string, number> =
-        sanitizedData.deletedShiftIds && typeof sanitizedData.deletedShiftIds === 'object'
-          ? sanitizedData.deletedShiftIds
-          : {};
-      const incomingDeletedKeys: DeletedKeyMap =
-        sanitizedData.deletedShiftKeys && typeof sanitizedData.deletedShiftKeys === 'object'
-          ? sanitizedData.deletedShiftKeys
-          : {};
-
-      const restoredSet = new Set<string>(
-        (restoredShiftIds || [])
-          .map(item => (typeof item === 'string' ? item.trim() : ''))
-          .filter(Boolean)
-      );
 
       const isStillSignedInAsTarget = () =>
         auth.currentUser !== null &&
@@ -626,6 +617,29 @@ export const useFirebaseSync = () => {
                 ? { updateTime: prevUpdateTime }
                 : undefined;
 
+            // Re-sample latest live state on every attempt so rapid Add -> Delete or conflict retries
+            // always serialize the newest tombstones, deleted keys, and logs!
+            const liveSnap = resolveLatestSnapshot
+              ? resolveLatestSnapshot()
+              : { data, removedLogDates, restoredShiftIds };
+            const sanitizedData = sanitizeForFirestore(liveSnap.data) || {};
+            const incomingDeletedIds: Record<string, number> =
+              sanitizedData.deletedShiftIds && typeof sanitizedData.deletedShiftIds === 'object'
+                ? sanitizedData.deletedShiftIds
+                : {};
+            const incomingDeletedKeys: DeletedKeyMap =
+              sanitizedData.deletedShiftKeys && typeof sanitizedData.deletedShiftKeys === 'object'
+                ? sanitizedData.deletedShiftKeys
+                : {};
+            const effectiveRemovedDates = Array.isArray(liveSnap.removedLogDates)
+              ? liveSnap.removedLogDates
+              : removedLogDates;
+            const restoredSet = new Set<string>(
+              (liveSnap.restoredShiftIds || [])
+                .map(item => (typeof item === 'string' ? item.trim() : ''))
+                .filter(Boolean)
+            );
+
             // Monotonically increment rev from the pre-push read
             const prevRev =
               typeof cloudDoc.rev === 'number' && Number.isFinite(cloudDoc.rev) && cloudDoc.rev >= 0
@@ -672,7 +686,7 @@ export const useFirebaseSync = () => {
 
             const allKnownCloudDates = new Set<string>([
               ...Object.keys(cloudLogs),
-              ...removedLogDates.filter(isValidFirestoreFieldKey),
+              ...effectiveRemovedDates.filter(isValidFirestoreFieldKey),
             ]);
 
             const exactLogsToSave: LogsState = {};

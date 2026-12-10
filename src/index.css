@@ -170,24 +170,8 @@
     -webkit-tap-highlight-color: transparent;
     overscroll-behavior-y: none;
     position: relative;
-    min-height: 100vh;
+    min-height: 100dvh;
     transition: background-color 0.3s ease;
-  }
-
-  body::before {
-    content: "";
-    position: fixed;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    width: 80vmin;
-    height: 80vmin;
-    z-index: -1;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cdefs%3E%3ClinearGradient id='heartGrad' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23304CB2' /%3E%3Cstop offset='40%25' stop-color='%23304CB2' /%3E%3Cstop offset='40%25' stop-color='%23FF1919' /%3E%3Cstop offset='70%25' stop-color='%23FF1919' /%3E%3Cstop offset='70%25' stop-color='%23FFBF27' /%3E%3Cstop offset='100%25' stop-color='%23FFBF27' /%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M50 90 C 20 70, 5 50, 5 30 A 20 20 0 0 1 45 30 A 20 20 0 0 1 85 30 C 85 50, 70 70, 50 90' fill='url(%23heartGrad)' opacity='0.03' /%3E%3C/svg%3E");
-    background-repeat: no-repeat;
-    background-position: center;
-    background-size: contain;
-    pointer-events: none;
   }
 }
 
@@ -207,7 +191,7 @@
   }
 
   .modal-box {
-    @apply w-full max-w-[440px] p-5 sm:p-6 rounded-t-3xl sm:rounded-2xl border-t-[8px] border-[var(--swa-blue)] shadow-2xl max-h-[92vh] overflow-y-auto;
+    @apply w-full max-w-[440px] p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:p-6 rounded-t-3xl sm:rounded-2xl border-t-[8px] border-[var(--swa-blue)] shadow-2xl max-h-[92dvh] overflow-y-auto;
     background-color: var(--card-bg);
     color: var(--text-main);
   }
@@ -236,6 +220,8 @@
   .tag-OT { background: var(--ra-gold); color: white; border: 1px solid rgba(255,255,255,0.2); }
   .tag-DT { background: var(--swa-orange); color: white; border: 1px solid rgba(255,255,255,0.2); }
   .tag-OT-DT { background: linear-gradient(90deg, var(--ra-gold) 50%, var(--swa-orange) 50%); color: white; border: 1px solid rgba(255,255,255,0.2); }
+  .tag-SURGE { background: linear-gradient(135deg, #BE123C 0%, #D97706 100%); color: white; border: 1px solid rgba(255,255,255,0.25); }
+  .tag-SURGE-UPG { background: linear-gradient(135deg, #0F766E 0%, #B45309 100%); color: white; border: 1px solid rgba(255,255,255,0.25); }
   .tag-PTO, .tag-HOL { background: var(--ra-purple); color: white; border: 1px solid rgba(255,255,255,0.2); }
   .tag-HOL-W { background: var(--ra-dark-green); color: white; border: 1px solid rgba(255,255,255,0.2); } 
   .tag-UNPTO, .tag-UNSCHED, .tag-UNPAID-UNSCHED, .tag-WOP, .tag-TARDY, .tag-NO-SHOW { background: var(--swa-red); color: white; border: 1px solid rgba(255,255,255,0.2); }

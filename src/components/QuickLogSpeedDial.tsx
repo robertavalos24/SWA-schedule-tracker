@@ -142,7 +142,7 @@ export const QuickLogSpeedDial: React.FC<QuickLogSpeedDialProps> = ({
       className="fixed inset-0 z-[1000] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm animate-in fade-in"
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
-      <div className="w-full max-w-lg bg-[var(--card-bg)] border border-[var(--border-color)] rounded-t-3xl sm:rounded-3xl shadow-2xl p-4 sm:p-6 max-h-[90vh] overflow-y-auto space-y-4 animate-in slide-in-from-bottom-6">
+      <div className="w-full max-w-lg bg-[var(--card-bg)] border border-[var(--border-color)] rounded-t-3xl sm:rounded-3xl shadow-2xl p-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:p-6 max-h-[90dvh] overflow-y-auto space-y-4 animate-in slide-in-from-bottom-6">
         {/* Swipe Handle for Mobile */}
         <div className="w-12 h-1.5 bg-gray-300 dark:bg-gray-700 rounded-full mx-auto sm:hidden -mt-1 mb-1"></div>
 

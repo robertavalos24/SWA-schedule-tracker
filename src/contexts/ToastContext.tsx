@@ -43,7 +43,7 @@ export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   return (
     <ToastContext.Provider value={{ showToast }}>
       {children}
-      <div className="fixed top-4 right-4 z-[2000] flex flex-col gap-2 pointer-events-none max-w-[92vw] sm:max-w-lg">
+      <div className="fixed top-[calc(0.75rem+env(safe-area-inset-top))] right-4 z-[2000] flex flex-col gap-2 pointer-events-none max-w-[92vw] sm:max-w-lg">
         {toasts.map((toast) => (
           <div 
             key={toast.id} 

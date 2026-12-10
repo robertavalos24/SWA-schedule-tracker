@@ -8,7 +8,24 @@ import {
 } from 'lucide-react';
 import { useToast } from '../contexts/ToastContext';
 import { LogEntry, FmlaCase, Settings, CloudSyncState } from '../types';
-import { getBlockLabel, getBlockTooltip, getBlockClass, getBlockStartHour, calculatePay, getMidRate, getPtoBalanceOnDate, processEntryWithBalances, getFmlaMonthStats, getEffectiveSalaryAndLevel, formatPto, getAutoStiStats } from '../utils/calculations';
+import {
+  getBlockLabel,
+  getBlockTooltip,
+  getBlockClass,
+  getBlockStartHour,
+  calculatePay,
+  getMidRate,
+  getPtoBalanceOnDate,
+  processEntryWithBalances,
+  getFmlaMonthStats,
+  getEffectiveSalaryAndLevel,
+  formatPto,
+  getAutoStiStats,
+  SurgeOtMode,
+  parseSurgeOtRule,
+  formatSurgeOtRule,
+  formatMultiplierValue,
+} from '../utils/calculations';
 import { swaHolidays } from '../utils/constants';
 import { useModalStore } from '../store/useModalStore';
 import { User as FirebaseUser } from 'firebase/auth';
@@ -58,6 +75,7 @@ interface ModalsProps {
   ptoWarningMessage?: string;
   clearTarget: { year: number, month: number } | null;
   lockedMonths: string[];
+  onSimulatePaycheck?: (paycheck: { y: number; m: number; d: number }) => void;
 }
 
 export const Modals: React.FC<ModalsProps> = (props) => {
@@ -66,7 +84,7 @@ export const Modals: React.FC<ModalsProps> = (props) => {
     activeDate, editDate, editIndex, logs, fmlaCases, settings, cardPrefs, viewYear, viewMonth, midCounts, currentAttHistory, stats,
     executeSave, removeEntry, saveEditBlock, addFmlaCase, updateFmlaCase, removeFmlaCase, setOverride, updateToggles, saveBulkMid, addManualInfraction, updateLogs,
     logHrs, setLogHrs, updateSettings, selectedPaycheck, clearMonthData, duplicateEntryToNextDay, ptoWarningMessage,
-    clearTarget, lockedMonths
+    clearTarget, lockedMonths, onSimulatePaycheck
   } = props;
 
   const { modals: modalsState, openModal, closeModal } = useModalStore();
@@ -90,6 +108,9 @@ export const Modals: React.FC<ModalsProps> = (props) => {
   const [subView, setSubView] = useState<string>('MAIN');
   const [showMidDates, setShowMidDates] = useState(false);
   const [otRule, setOtRule] = useState('std');
+  const [otTier, setOtTier] = useState<'std' | 'dt' | '2.5' | '3.0' | 'custom'>('std');
+  const [otCustomMult, setOtCustomMult] = useState('2.5');
+  const [otSurgeMode, setOtSurgeMode] = useState<SurgeOtMode>('pickup');
   const [otAddStart, setOtAddStart] = useState('');
   const [otAddEnd, setOtAddEnd] = useState('');
   const [wopHrs, setWopHrs] = useState('8');
@@ -122,6 +143,9 @@ export const Modals: React.FC<ModalsProps> = (props) => {
   // Edit Block State
   const [ebType, setEbType] = useState('');
   const [ebOtRule, setEbOtRule] = useState('std');
+  const [ebOtTier, setEbOtTier] = useState<'std' | 'dt' | '2.5' | '3.0' | 'custom'>('std');
+  const [ebCustomMult, setEbCustomMult] = useState('2.5');
+  const [ebSurgeMode, setEbSurgeMode] = useState<SurgeOtMode>('pickup');
   const [ebFmlaCase, setEbFmlaCase] = useState('');
   const [ebStart, setEbStart] = useState('');
   const [ebEnd, setEbEnd] = useState('');
@@ -233,6 +257,21 @@ export const Modals: React.FC<ModalsProps> = (props) => {
   const [baEndDate, setBaEndDate] = useState('');
   const [baType, setBaType] = useState('WORK-AM');
   const [baHrs, setBaHrs] = useState('8');
+  const [baOtTier, setBaOtTier] = useState<'std' | 'dt' | '2.5' | '3.0' | 'custom'>('std');
+  const [baCustomMult, setBaCustomMult] = useState('2.5');
+  const [baSurgeMode, setBaSurgeMode] = useState<SurgeOtMode>('pickup');
+
+  const resolveOtRuleFromSelection = (
+    tier: 'std' | 'dt' | '2.5' | '3.0' | 'custom',
+    customStr: string,
+    mode: SurgeOtMode
+  ): string => {
+    if (tier === 'std') return 'std';
+    if (tier === 'dt') return 'dt';
+    const rawMult =
+      tier === '2.5' ? 2.5 : tier === '3.0' ? 3.0 : parseFloat(customStr) || 2.5;
+    return formatSurgeOtRule(rawMult, mode);
+  };
 
   // STI Modal State
   const [stiBonusPct, setStiBonusPct] = useState(settings.stiBonusPct);
@@ -411,7 +450,11 @@ export const Modals: React.FC<ModalsProps> = (props) => {
       const hrs = parseFloat(baHrs) || 8;
       
       const dayEntries = newLogs[dateStr] ? [...newLogs[dateStr]] : [];
-      const entry = { type: baType, hrs, otRule: 'std' };
+      const resolvedBaOtRule =
+        baType === 'OT'
+          ? resolveOtRuleFromSelection(baOtTier, baCustomMult, baSurgeMode)
+          : 'std';
+      const entry = { type: baType, hrs, otRule: resolvedBaOtRule };
       
       const isWorkShift = (t: string) => t === 'WORK' || t.startsWith('WORK-');
       let skipDay = false;
@@ -502,8 +545,12 @@ export const Modals: React.FC<ModalsProps> = (props) => {
       setOtAddStart('');
       setOtAddEnd('');
       setOtRule('std');
+      setOtTier('std');
+      setOtCustomMult('2.5');
+      const dayHasWork = Array.isArray(logs[activeDate]) && logs[activeDate].some(e => e.type && e.type.startsWith('WORK'));
+      setOtSurgeMode(dayHasWork ? 'upgrade' : 'pickup');
     }
-  }, [modalsState.addBlock, activeDate]);
+  }, [modalsState.addBlock, activeDate, logs]);
 
   useEffect(() => {
     if (modalsState.editBlock && editDate && editIndex !== null && logs[editDate] && logs[editDate][editIndex]) {
@@ -514,6 +561,30 @@ export const Modals: React.FC<ModalsProps> = (props) => {
       if (rule === 'straight' || rule === 'conj') rule = 'conj_shift';
       if (rule === 'double') rule = 'dt';
       setEbOtRule(rule);
+
+      const parsedSurge = parseSurgeOtRule(rule);
+      if (parsedSurge) {
+        setEbSurgeMode(parsedSurge.mode);
+        if (parsedSurge.multiplier === 2.5) {
+          setEbOtTier('2.5');
+          setEbCustomMult('2.5');
+        } else if (parsedSurge.multiplier === 3) {
+          setEbOtTier('3.0');
+          setEbCustomMult('3.0');
+        } else {
+          setEbOtTier('custom');
+          setEbCustomMult(String(parsedSurge.multiplier));
+        }
+      } else if (rule === 'dt' || entry.type === 'DT') {
+        setEbOtTier('dt');
+        setEbCustomMult('2.5');
+        setEbSurgeMode('pickup');
+      } else {
+        setEbOtTier('std');
+        setEbCustomMult('2.5');
+        const dayHasWork = Array.isArray(logs[editDate]) && logs[editDate].some((e, i) => i !== editIndex && e.type && e.type.startsWith('WORK'));
+        setEbSurgeMode(dayHasWork ? 'upgrade' : 'pickup');
+      }
 
       setEbFmlaCase(entry.fmlaCase || '');
       setEbHrs(entry.hrs ? entry.hrs.toString() : '8');
@@ -590,10 +661,15 @@ export const Modals: React.FC<ModalsProps> = (props) => {
       }
     }
     
+    const resolvedEbOtRule =
+      ebType === 'OT'
+        ? resolveOtRuleFromSelection(ebOtTier, ebCustomMult, ebSurgeMode)
+        : 'std';
+
     const entry: LogEntry = {
       type: ebType,
       hrs: parseFloat(ebHrs) || 8,
-      otRule: ebType === 'OT' ? ebOtRule : 'std',
+      otRule: resolvedEbOtRule,
       note: ebNote
     };
     
@@ -781,7 +857,9 @@ export const Modals: React.FC<ModalsProps> = (props) => {
       let borderCol = 'var(--swa-blue)';
       if (tCls === 'OT') borderCol = 'var(--ra-gold)';
       if (tCls === 'DT') borderCol = 'var(--swa-orange)';
-      if (tCls === 'OT-DT') borderCol = 'var(--ra-gold)'; // Just use gold for simplicity in the list
+      if (tCls === 'OT-DT') borderCol = 'var(--ra-gold)';
+      if (tCls === 'SURGE') borderCol = '#BE123C';
+      if (tCls === 'SURGE-UPG') borderCol = '#0F766E';
       if (['UNPTO', 'UNPAID-UNSCHED', 'TARDY', 'NO-SHOW', 'WOP', 'INF'].includes(tCls)) borderCol = 'var(--swa-red)';
 
       return (
@@ -887,77 +965,276 @@ export const Modals: React.FC<ModalsProps> = (props) => {
                 </div>
               )}
 
-              {subView === 'OT' && (
-                <div className="bg-black/5 p-3 rounded-lg">
-                  <div className="bg-[var(--card-bg)] p-2 rounded-md border border-[var(--border-color)] mb-2">
-                    <label className="text-[10px] font-extrabold text-[var(--swa-blue)] block mb-1.5">STANDARD SHIFT PRESETS:</label>
-                    <div className="grid grid-cols-3 gap-1.5 mb-3">
-                      <button
-                        type="button"
-                        className={`modal-btn bg-[var(--sh-am)] m-0 py-1 text-[9px] h-auto font-black leading-normal transition-all duration-200 ${
-                          otAddStart === '06:00' && otAddEnd === '14:00'
-                            ? 'ring-4 ring-[var(--swa-blue)] border-[var(--swa-blue)] scale-[1.03] shadow-md z-10'
-                            : 'opacity-70 hover:opacity-100 border border-transparent'
-                        }`}
-                        onClick={() => handleOtTimeChange('06:00', '14:00')}
-                      >
-                        AM (06-14)
-                      </button>
-                      <button
-                        type="button"
-                        className={`modal-btn bg-[var(--sh-pm)] m-0 py-1 text-[9px] h-auto font-black leading-normal transition-all duration-200 ${
-                          otAddStart === '14:00' && otAddEnd === '22:00'
-                            ? 'ring-4 ring-[var(--swa-blue)] border-[var(--swa-blue)] scale-[1.03] shadow-md z-10'
-                            : 'opacity-70 hover:opacity-100 border border-transparent'
-                        }`}
-                        onClick={() => handleOtTimeChange('14:00', '22:00')}
-                      >
-                        PM (14-22)
-                      </button>
-                      <button
-                        type="button"
-                        className={`modal-btn m-0 py-1 text-[9px] h-auto font-black leading-normal transition-all duration-200 ${
-                          otAddStart === '22:00' && otAddEnd === '06:00'
-                            ? 'ring-4 ring-[var(--swa-blue)] border-[var(--swa-blue)] scale-[1.03] shadow-md z-10'
-                            : 'opacity-70 hover:opacity-100 border border-transparent'
-                        }`}
-                        style={{ backgroundColor: 'var(--sh-mid)', color: 'var(--sh-mid-text, white)' }}
-                        onClick={() => handleOtTimeChange('22:00', '06:00')}
-                      >
-                        MID (22-06)
-                      </button>
+              {subView === 'OT' && (() => {
+                const isSurgeTier = otTier === '2.5' || otTier === '3.0' || otTier === 'custom';
+                const activeMult =
+                  otTier === '2.5'
+                    ? 2.5
+                    : otTier === '3.0'
+                    ? 3.0
+                    : otTier === 'custom'
+                    ? Math.min(10, Math.max(1.05, parseFloat(otCustomMult) || 2.5))
+                    : otTier === 'dt'
+                    ? 2.0
+                    : 1.5;
+                const effSurgeMult =
+                  otSurgeMode === 'upgrade'
+                    ? Math.max(0, Math.round((activeMult - 1) * 100) / 100)
+                    : activeMult;
+                const { salary: effSalary } = getEffectiveSalaryAndLevel(
+                  activeDate || `${viewYear}-01-01`,
+                  settings
+                );
+                const hrRate = effSalary > 0 ? effSalary / 2080 : 0;
+                const parsedOtHrs = Math.max(0, parseFloat(logHrs) || 8);
+                const previewHourlyAdded = hrRate * (isSurgeTier ? effSurgeMult : activeMult);
+                const previewGrossAdded = previewHourlyAdded * parsedOtHrs;
+
+                return (
+                  <div className="bg-black/5 p-3 rounded-lg space-y-2.5">
+                    <div className="bg-[var(--card-bg)] p-2.5 rounded-lg border border-[var(--border-color)] space-y-2">
+                      <label className="text-[10px] font-extrabold text-[var(--swa-blue)] block">SHIFT PRESETS & HOURS:</label>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        <button
+                          type="button"
+                          className={`modal-btn bg-[var(--sh-am)] m-0 py-1.5 text-[9px] h-auto font-black leading-normal transition-all duration-150 ${
+                            otAddStart === '06:00' && otAddEnd === '14:00'
+                              ? 'ring-2 ring-[var(--swa-blue)] shadow-sm'
+                              : 'opacity-80 hover:opacity-100'
+                          }`}
+                          onClick={() => handleOtTimeChange('06:00', '14:00')}
+                        >
+                          AM (06-14)
+                        </button>
+                        <button
+                          type="button"
+                          className={`modal-btn bg-[var(--sh-pm)] m-0 py-1.5 text-[9px] h-auto font-black leading-normal transition-all duration-150 ${
+                            otAddStart === '14:00' && otAddEnd === '22:00'
+                              ? 'ring-2 ring-[var(--swa-blue)] shadow-sm'
+                              : 'opacity-80 hover:opacity-100'
+                          }`}
+                          onClick={() => handleOtTimeChange('14:00', '22:00')}
+                        >
+                          PM (14-22)
+                        </button>
+                        <button
+                          type="button"
+                          className={`modal-btn m-0 py-1.5 text-[9px] h-auto font-black leading-normal transition-all duration-150 ${
+                            otAddStart === '22:00' && otAddEnd === '06:00'
+                              ? 'ring-2 ring-[var(--swa-blue)] shadow-sm'
+                              : 'opacity-80 hover:opacity-100'
+                          }`}
+                          style={{ backgroundColor: 'var(--sh-mid)', color: 'var(--sh-mid-text, white)' }}
+                          onClick={() => handleOtTimeChange('22:00', '06:00')}
+                        >
+                          MID (22-06)
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-1.5 items-end pt-1">
+                        <div>
+                          <label className="text-[9px] font-bold text-[var(--text-muted)] block mb-0.5">Start (Opt)</label>
+                          <input
+                            type="time"
+                            value={otAddStart}
+                            onChange={(e) => handleOtTimeChange(e.target.value, otAddEnd)}
+                            className="w-full p-1.5 text-xs border border-[var(--border-color)] rounded bg-[var(--input-bg)] text-[var(--text-main)]"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[9px] font-bold text-[var(--text-muted)] block mb-0.5">End (Opt)</label>
+                          <input
+                            type="time"
+                            value={otAddEnd}
+                            onChange={(e) => handleOtTimeChange(otAddStart, e.target.value)}
+                            className="w-full p-1.5 text-xs border border-[var(--border-color)] rounded bg-[var(--input-bg)] text-[var(--text-main)]"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[9px] font-bold text-[var(--swa-blue)] block mb-0.5">Hours</label>
+                          <input
+                            type="number"
+                            step="0.25"
+                            min="0.25"
+                            max="24"
+                            value={logHrs}
+                            onChange={(e) => setLogHrs(e.target.value)}
+                            data-testid="add-ot-hours-input"
+                            className="w-full p-1.5 text-xs font-mono tabular-nums font-bold border border-[var(--border-color)] rounded bg-[var(--input-bg)] text-[var(--text-main)]"
+                          />
+                        </div>
+                      </div>
                     </div>
 
-                    <label className="text-[10px] font-extrabold text-[var(--swa-blue)] block mb-1">SPECIFIC TIMES (OPTIONAL):</label>
-                    <div className="flex gap-1.5">
-                      <input type="time" value={otAddStart} onChange={(e) => handleOtTimeChange(e.target.value, otAddEnd)} className="flex-1 p-1.5 border border-[var(--border-color)] rounded bg-[var(--card-bg)] text-[var(--text-main)]" />
-                      <input type="time" value={otAddEnd} onChange={(e) => handleOtTimeChange(otAddStart, e.target.value)} className="flex-1 p-1.5 border border-[var(--border-color)] rounded bg-[var(--card-bg)] text-[var(--text-main)]" />
-                    </div>
-                  </div>
+                    <div>
+                      <label className="text-[10px] font-extrabold text-[var(--swa-blue)] mb-1.5 block">PAY RATE MULTIPLIER:</label>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => { setOtTier('std'); setOtRule('std'); }}
+                          data-testid="ot-tier-std"
+                          className={`p-2 rounded-lg border text-left transition-colors cursor-pointer ${
+                            otTier === 'std'
+                              ? 'border-[var(--swa-blue)] bg-[var(--swa-blue)]/10'
+                              : 'border-[var(--border-color)] bg-[var(--card-bg)] hover:bg-[var(--hover-bg)]'
+                          }`}
+                        >
+                          <div className="text-xs font-bold text-[var(--ra-gold)]">Standard OT (1.5×)</div>
+                          <div className="text-[10px] text-[var(--text-muted)]">Auto-DT after 12h / 8h OT</div>
+                        </button>
 
-                  <label className="text-[10px] font-extrabold text-[var(--swa-blue)] mb-1.5 block">SELECT OT MULTIPLIER:</label>
-                  <div className="flex flex-col gap-1.5">
-                    <label className="flex items-center p-2 bg-[var(--card-bg)] border border-[var(--border-color)] rounded-md cursor-pointer hover:border-[var(--swa-blue)] hover:bg-black/5 transition-colors">
-                      <input type="radio" name="otRule" value="std" checked={otRule === 'std'} onChange={() => setOtRule('std')} className="mr-2.5 scale-125" />
-                      <div><span className="text-[11px] font-bold text-[var(--ra-gold)]">Standard OT (Day Off)</span><br/><span className="text-[9px] text-[var(--text-main)]">Auto-DT after 12h total OR 8h OT.</span></div>
-                    </label>
-                    <label className="flex items-center p-2 bg-[var(--card-bg)] border border-[var(--border-color)] rounded-md cursor-pointer hover:border-[var(--swa-blue)] hover:bg-black/5 transition-colors">
-                      <input type="radio" name="otRule" value="dt" checked={otRule === 'dt'} onChange={() => setOtRule('dt')} className="mr-2.5 scale-125" />
-                      <div><span className="text-[11px] font-bold text-[var(--swa-red)]">Double Time (2nd Shift/Consecutive)</span><br/><span className="text-[9px] text-[var(--text-main)]">All hours @ 2.0x</span></div>
-                    </label>
+                        <button
+                          type="button"
+                          onClick={() => { setOtTier('dt'); setOtRule('dt'); }}
+                          data-testid="ot-tier-dt"
+                          className={`p-2 rounded-lg border text-left transition-colors cursor-pointer ${
+                            otTier === 'dt'
+                              ? 'border-[var(--swa-blue)] bg-[var(--swa-blue)]/10'
+                              : 'border-[var(--border-color)] bg-[var(--card-bg)] hover:bg-[var(--hover-bg)]'
+                          }`}
+                        >
+                          <div className="text-xs font-bold text-[var(--swa-orange)]">Double Time (2.0×)</div>
+                          <div className="text-[10px] text-[var(--text-muted)]">2nd shift / consecutive day</div>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setOtTier('2.5')}
+                          data-testid="ot-tier-2.5"
+                          className={`p-2 rounded-lg border text-left transition-colors cursor-pointer ${
+                            otTier === '2.5'
+                              ? 'border-[#BE123C] bg-[#BE123C]/10'
+                              : 'border-[var(--border-color)] bg-[var(--card-bg)] hover:bg-[var(--hover-bg)]'
+                          }`}
+                        >
+                          <div className="text-xs font-bold text-[#BE123C] dark:text-rose-400">Surge 2.5× Pay</div>
+                          <div className="text-[10px] text-[var(--text-muted)]">Non-holiday incentive rate</div>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setOtTier('3.0')}
+                          data-testid="ot-tier-3.0"
+                          className={`p-2 rounded-lg border text-left transition-colors cursor-pointer ${
+                            otTier === '3.0'
+                              ? 'border-[#BE123C] bg-[#BE123C]/10'
+                              : 'border-[var(--border-color)] bg-[var(--card-bg)] hover:bg-[var(--hover-bg)]'
+                          }`}
+                        >
+                          <div className="text-xs font-bold text-[#BE123C] dark:text-rose-400">Triple Time (3.0×)</div>
+                          <div className="text-[10px] text-[var(--text-muted)]">Special surge incentive</div>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setOtTier('custom')}
+                          data-testid="ot-tier-custom"
+                          className={`col-span-2 p-2 rounded-lg border text-left transition-colors cursor-pointer flex items-center justify-between gap-2 ${
+                            otTier === 'custom'
+                              ? 'border-[#BE123C] bg-[#BE123C]/10'
+                              : 'border-[var(--border-color)] bg-[var(--card-bg)] hover:bg-[var(--hover-bg)]'
+                          }`}
+                        >
+                          <div>
+                            <div className="text-xs font-bold text-[var(--text-main)]">Custom Incentive Multiplier</div>
+                            <div className="text-[10px] text-[var(--text-muted)]">Enter any offered rate (e.g. 2.25×, 2.75×, 3.5×)</div>
+                          </div>
+                          {otTier === 'custom' && (
+                            <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
+                              <input
+                                type="number"
+                                step="0.25"
+                                min="1.05"
+                                max="10"
+                                value={otCustomMult}
+                                onChange={(e) => setOtCustomMult(e.target.value)}
+                                data-testid="ot-custom-mult-input"
+                                className="w-16 p-1 text-center text-xs font-mono tabular-nums font-bold border border-[var(--border-color)] rounded bg-[var(--input-bg)] text-[var(--text-main)]"
+                              />
+                              <span className="text-xs font-mono font-bold text-[var(--text-main)]">×</span>
+                            </div>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+
+                    {isSurgeTier && (
+                      <div className="bg-[var(--card-bg)] p-2.5 rounded-lg border border-[var(--border-color)] space-y-2">
+                        <label className="text-[10px] font-extrabold text-[var(--swa-blue)] block">
+                          HOW WAS THIS SHIFT WORKED?
+                        </label>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setOtSurgeMode('pickup')}
+                            data-testid="ot-mode-pickup"
+                            className={`p-2 rounded-lg border text-left transition-colors cursor-pointer ${
+                              otSurgeMode === 'pickup'
+                                ? 'border-[var(--swa-blue)] bg-[var(--swa-blue)]/10'
+                                : 'border-[var(--border-color)] bg-[var(--sub-bg)] hover:bg-[var(--hover-bg)]'
+                            }`}
+                          >
+                            <div className="text-[11px] font-bold text-[var(--text-main)]">Extra Pickup Shift</div>
+                            <div className="text-[10px] text-[var(--text-muted)] font-mono tabular-nums">
+                              Adds full +{formatMultiplierValue(activeMult)}× pay
+                            </div>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setOtSurgeMode('upgrade')}
+                            data-testid="ot-mode-upgrade"
+                            className={`p-2 rounded-lg border text-left transition-colors cursor-pointer ${
+                              otSurgeMode === 'upgrade'
+                                ? 'border-[var(--swa-blue)] bg-[var(--swa-blue)]/10'
+                                : 'border-[var(--border-color)] bg-[var(--sub-bg)] hover:bg-[var(--hover-bg)]'
+                            }`}
+                          >
+                            <div className="text-[11px] font-bold text-[var(--text-main)]">Scheduled Upgrade</div>
+                            <div className="text-[10px] text-[var(--text-muted)] font-mono tabular-nums">
+                              1.0× in salary · adds +{formatMultiplierValue(Math.max(0, activeMult - 1))}×
+                            </div>
+                          </button>
+                        </div>
+
+                        <div
+                          className="text-[11px] text-[var(--text-muted)] flex items-center justify-between gap-2 pt-1 border-t border-[var(--border-color)] font-mono tabular-nums"
+                          data-testid="ot-rate-preview"
+                        >
+                          <span>
+                            {hrRate > 0
+                              ? `+$${previewHourlyAdded.toFixed(2)}/hr added`
+                              : `Effective +${formatMultiplierValue(effSurgeMult)}× rate`}
+                          </span>
+                          {hrRate > 0 && (
+                            <span className="font-bold text-[var(--pay-green)]">
+                              +${previewGrossAdded.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} gross
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    <button
+                      className="modal-btn bg-[var(--ra-gold)] mt-1"
+                      data-testid="apply-overtime-btn"
+                      onClick={() => {
+                        let label = '';
+                        if (otAddStart && otAddEnd) {
+                          const sLabel = otAddStart.replace(':', '');
+                          const eLabel = otAddEnd.replace(':', '');
+                          label = `${sLabel}-${eLabel}`;
+                        }
+                        const finalRule = resolveOtRuleFromSelection(otTier, otCustomMult, otSurgeMode);
+                        executeSave('OT', '', logHrs, { otRule: finalRule, ...(label ? { label } : {}) });
+                      }}
+                    >
+                      APPLY OVERTIME
+                    </button>
+                    <button className="modal-btn btn-cancel" onClick={() => setSubView('MAIN')}>BACK</button>
                   </div>
-                  <button className="modal-btn bg-[var(--ra-gold)] mt-2.5" onClick={() => {
-                    let label = "";
-                    if (otAddStart && otAddEnd) {
-                      const sLabel = otAddStart.replace(':', '');
-                      const eLabel = otAddEnd.replace(':', '');
-                      label = `${sLabel}-${eLabel}`;
-                    }
-                    executeSave('OT', '', '', { otRule, ...(label ? { label } : {}) });
-                  }}>APPLY OVERTIME</button>
-                  <button className="modal-btn btn-cancel" onClick={() => setSubView('MAIN')}>BACK</button>
-                </div>
-              )}
+                );
+              })()}
 
               {subView === 'WOP' && (
                 <div className="bg-[rgba(255,0,0,0.05)] p-3 rounded-lg">
@@ -1138,10 +1415,25 @@ export const Modals: React.FC<ModalsProps> = (props) => {
                     <Zap className="w-4 h-4 text-[var(--swa-yellow)]" />
                     <p className="text-[10px] uppercase font-black text-[var(--swa-yellow)] opacity-80 m-0 tracking-wider">Double Time (2.0x)</p>
                   </div>
-                  <p className="text-2xl font-black text-[var(--text-main)] m-0">
+                  <p className="text-2xl font-black text-[var(--text-main)] m-0 tabular-nums">
                     ${stats.dtYearAmt.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})}
                   </p>
                 </div>
+
+                {/* Surge / Incentive OT Card */}
+                {(stats.surgeYearAmt || 0) > 0 && (
+                  <div className="bg-rose-500/10 border border-rose-500/30 rounded-2xl p-4 flex flex-col justify-center min-h-[100px] shadow-sm">
+                    <div className="flex items-center gap-2 mb-1">
+                      <Zap className="w-4 h-4 text-[#BE123C] dark:text-rose-400" />
+                      <p className="text-[10px] uppercase font-black text-[#BE123C] dark:text-rose-400 m-0 tracking-wider">
+                        Surge / Incentive OT ({stats.surgeYearHrs || 0}h)
+                      </p>
+                    </div>
+                    <p className="text-2xl font-black text-[var(--text-main)] m-0 tabular-nums">
+                      ${(stats.surgeYearAmt || 0).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})}
+                    </p>
+                  </div>
+                )}
 
                 {/* Holiday Pay Card */}
                 <div className="bg-[var(--pay-green)]/10 border border-[var(--pay-green)]/30 rounded-2xl p-4 flex flex-col justify-center min-h-[100px] shadow-sm">
@@ -1355,12 +1647,71 @@ export const Modals: React.FC<ModalsProps> = (props) => {
             </div>
             
             {ebType === 'OT' && (
-              <div className="mb-2.5">
-                <label className="text-[9px] font-extrabold text-[var(--swa-blue)] uppercase mb-0.5 block text-center">OT Rule</label>
-                <select value={ebOtRule} onChange={(e) => setEbOtRule(e.target.value)} className="w-full p-2 border border-[var(--border-color)] rounded bg-[var(--card-bg)] text-[var(--text-main)] box-border">
-                  <option value="std">Standard OT (12h/8h Auto-DT)</option>
-                  <option value="dt">Double Time (2.0x)</option>
-                </select>
+              <div className="mb-2.5 space-y-2">
+                <div>
+                  <label className="text-[9px] font-extrabold text-[var(--swa-blue)] uppercase mb-0.5 block text-center">Overtime Multiplier</label>
+                  <select
+                    value={ebOtTier}
+                    onChange={(e) => setEbOtTier(e.target.value as any)}
+                    data-testid="edit-ot-tier-select"
+                    className="w-full p-2 border border-[var(--border-color)] rounded bg-[var(--card-bg)] text-[var(--text-main)] box-border text-xs font-semibold"
+                  >
+                    <option value="std">Standard OT (1.5× / Auto-DT)</option>
+                    <option value="dt">Double Time (2.0×)</option>
+                    <option value="2.5">Surge Pay (2.5×)</option>
+                    <option value="3.0">Triple Time (3.0×)</option>
+                    <option value="custom">Custom Incentive Multiplier...</option>
+                  </select>
+                </div>
+
+                {ebOtTier === 'custom' && (
+                  <div className="flex items-center justify-between gap-2 p-2 rounded border border-[var(--border-color)] bg-black/5">
+                    <span className="text-xs font-bold text-[var(--text-main)]">Custom Rate (×):</span>
+                    <input
+                      type="number"
+                      step="0.25"
+                      min="1.05"
+                      max="10"
+                      value={ebCustomMult}
+                      onChange={(e) => setEbCustomMult(e.target.value)}
+                      className="w-24 p-1.5 text-center text-xs font-mono tabular-nums font-bold border border-[var(--border-color)] rounded bg-[var(--card-bg)] text-[var(--text-main)]"
+                    />
+                  </div>
+                )}
+
+                {(ebOtTier === '2.5' || ebOtTier === '3.0' || ebOtTier === 'custom') && (
+                  <div className="p-2 rounded border border-[var(--border-color)] bg-black/5 space-y-1.5">
+                    <label className="text-[9px] font-extrabold text-[var(--swa-blue)] uppercase block text-center">
+                      Salaried Calculation Mode
+                    </label>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setEbSurgeMode('pickup')}
+                        className={`p-1.5 rounded border text-left text-[11px] font-bold transition-colors cursor-pointer ${
+                          ebSurgeMode === 'pickup'
+                            ? 'border-[var(--swa-blue)] bg-[var(--swa-blue)]/10 text-[var(--text-main)]'
+                            : 'border-[var(--border-color)] bg-[var(--card-bg)] text-[var(--text-muted)]'
+                        }`}
+                      >
+                        <div>Extra Pickup</div>
+                        <div className="text-[9px] font-normal font-mono tabular-nums">Full rate on top</div>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEbSurgeMode('upgrade')}
+                        className={`p-1.5 rounded border text-left text-[11px] font-bold transition-colors cursor-pointer ${
+                          ebSurgeMode === 'upgrade'
+                            ? 'border-[var(--swa-blue)] bg-[var(--swa-blue)]/10 text-[var(--text-main)]'
+                            : 'border-[var(--border-color)] bg-[var(--card-bg)] text-[var(--text-muted)]'
+                        }`}
+                      >
+                        <div>Shift Upgrade</div>
+                        <div className="text-[9px] font-normal font-mono tabular-nums">+(Rate − 1.0×) diff</div>
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
             
@@ -2117,6 +2468,7 @@ export const Modals: React.FC<ModalsProps> = (props) => {
                     <option value="WORK-SW1">SW1 (1000-1800)</option>
                     <option value="WORK-SW2">SW2 (1800-0200)</option>
                     <option value="WORK-SW3">SW3 (0200-1000)</option>
+                    <option value="OT">OVERTIME (1.5× / 2.0× / 2.5× / 3.0×)</option>
                     <option value="PTO">PTO</option>
                     <option value="UNPTO">UNPTO</option>
                     <option value="HOL">HOLIDAY</option>
@@ -2124,9 +2476,72 @@ export const Modals: React.FC<ModalsProps> = (props) => {
                 </div>
                 <div className="flex-1 w-1/3">
                   <label className="text-[10px] font-bold text-[var(--swa-blue)] block mb-1">HOURS</label>
-                  <input type="number" value={baHrs} onChange={e => setBaHrs(e.target.value)} className="w-full p-2 border border-[var(--border-color)] rounded bg-[var(--bg-grey)] text-[var(--text-main)] box-border" />
+                  <input type="number" step="0.25" value={baHrs} onChange={e => setBaHrs(e.target.value)} className="w-full p-2 border border-[var(--border-color)] rounded bg-[var(--bg-grey)] text-[var(--text-main)] box-border font-mono tabular-nums" />
                 </div>
               </div>
+
+              {baType === 'OT' && (
+                <div className="p-2.5 rounded-lg border border-[var(--border-color)] bg-[var(--sub-bg)] space-y-2">
+                  <div>
+                    <label className="text-[10px] font-bold text-[var(--swa-blue)] block mb-1">OT MULTIPLIER</label>
+                    <select
+                      value={baOtTier}
+                      onChange={e => setBaOtTier(e.target.value as any)}
+                      className="w-full p-2 text-xs font-semibold border border-[var(--border-color)] rounded bg-[var(--card-bg)] text-[var(--text-main)] box-border"
+                    >
+                      <option value="std">Standard OT (1.5× / Auto-DT)</option>
+                      <option value="dt">Double Time (2.0×)</option>
+                      <option value="2.5">Surge Pay (2.5×)</option>
+                      <option value="3.0">Triple Time (3.0×)</option>
+                      <option value="custom">Custom Multiplier...</option>
+                    </select>
+                  </div>
+
+                  {baOtTier === 'custom' && (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-[var(--text-main)]">Custom Rate (×):</span>
+                      <input
+                        type="number"
+                        step="0.25"
+                        min="1.05"
+                        max="10"
+                        value={baCustomMult}
+                        onChange={e => setBaCustomMult(e.target.value)}
+                        className="w-24 p-1.5 text-center text-xs font-mono tabular-nums font-bold border border-[var(--border-color)] rounded bg-[var(--card-bg)] text-[var(--text-main)]"
+                      />
+                    </div>
+                  )}
+
+                  {(baOtTier === '2.5' || baOtTier === '3.0' || baOtTier === 'custom') && (
+                    <div className="grid grid-cols-2 gap-1.5 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setBaSurgeMode('pickup')}
+                        className={`p-1.5 rounded border text-left text-[11px] font-bold cursor-pointer ${
+                          baSurgeMode === 'pickup'
+                            ? 'border-[var(--swa-blue)] bg-[var(--swa-blue)]/10 text-[var(--text-main)]'
+                            : 'border-[var(--border-color)] bg-[var(--card-bg)] text-[var(--text-muted)]'
+                        }`}
+                      >
+                        <div>Extra Pickup</div>
+                        <div className="text-[9px] font-normal font-mono">Full multiplier</div>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setBaSurgeMode('upgrade')}
+                        className={`p-1.5 rounded border text-left text-[11px] font-bold cursor-pointer ${
+                          baSurgeMode === 'upgrade'
+                            ? 'border-[var(--swa-blue)] bg-[var(--swa-blue)]/10 text-[var(--text-main)]'
+                            : 'border-[var(--border-color)] bg-[var(--card-bg)] text-[var(--text-muted)]'
+                        }`}
+                      >
+                        <div>Shift Upgrade</div>
+                        <div className="text-[9px] font-normal font-mono">+(Rate − 1.0×)</div>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
             <div className="flex gap-2 mt-4">
@@ -2808,7 +3223,7 @@ export const Modals: React.FC<ModalsProps> = (props) => {
             <div className="text-xs font-bold text-[var(--text-main)] flex flex-col gap-2 mt-3">
               <div className="flex justify-between py-1">
                 <span>Base Salary:</span> 
-                <span className="text-[var(--pay-green)]">${stats?.yg ? (stats.yg - stats.otYearAmt - stats.dtYearAmt - stats.holYearPay - stats.midYearAmt - (stats.sti || 0) + stats.totalYearLoss).toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2}) : '0.00'}</span>
+                <span className="text-[var(--pay-green)]">${stats?.yg ? (stats.yg - stats.otYearAmt - stats.dtYearAmt - (stats.surgeYearAmt || 0) - stats.holYearPay - stats.midYearAmt - (stats.sti || 0) + stats.totalYearLoss).toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2}) : '0.00'}</span>
               </div>
               
               {stats?.sti > 0 && (
@@ -2829,6 +3244,13 @@ export const Modals: React.FC<ModalsProps> = (props) => {
                 <div className="flex justify-between py-1">
                   <span>Double Time (2.0x):</span> 
                   <span className="text-[var(--ra-gold)]">${stats.dtYearAmt.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2})}</span>
+                </div>
+              )}
+
+              {(stats?.surgeYearAmt || 0) > 0 && (
+                <div className="flex justify-between py-1">
+                  <span>Surge / Incentive OT ({stats.surgeYearHrs || 0}h):</span> 
+                  <span className="text-[#BE123C] dark:text-rose-400">${(stats.surgeYearAmt || 0).toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2})}</span>
                 </div>
               )}
               
@@ -3045,7 +3467,7 @@ export const Modals: React.FC<ModalsProps> = (props) => {
                     </div>
                     <div className="flex flex-col items-center">
                       <span className="text-[var(--text-muted)] uppercase">Overtime</span>
-                      <span className="text-[var(--ra-gold)] text-sm">{(pay.otHrs + pay.dtHrs).toFixed(1)}h</span>
+                      <span className="text-[var(--ra-gold)] text-sm tabular-nums">{(pay.otHrs + pay.dtHrs + (pay.surgeHrs || 0)).toFixed(1)}h</span>
                     </div>
                     <div className="flex flex-col items-center">
                       <span className="text-[var(--text-muted)] uppercase">Unpaid</span>
@@ -3060,38 +3482,52 @@ export const Modals: React.FC<ModalsProps> = (props) => {
                     </div>
 
                     {(() => {
-                      const totalExtraPay = pay.ot + pay.dt + pay.holPay + pay.midAmt + pay.stiAmt;
+                      const totalExtraPay = pay.ot + pay.dt + (pay.surge || 0) + pay.holPay + pay.midAmt + pay.stiAmt;
                       if (totalExtraPay > 0) {
                         return (
                           <div className="flex flex-col border-b border-[var(--border-color)] py-1">
                             <div 
                               className="flex justify-between items-center cursor-pointer hover:bg-[var(--hover-bg)] py-1 px-1 rounded transition-colors"
                               onClick={() => setExpandExtraPay(!expandExtraPay)}
+                              data-testid="audit-toggle-extra-pay"
                             >
                               <span className="text-[var(--swa-blue)] flex items-center gap-1">
                                 Total Additional Compensation:
                                 <span className="text-[10px] opacity-70 bg-[var(--hover-bg)] px-1 rounded">{expandExtraPay ? '▼' : '▶'}</span>
                               </span>
-                              <span className="text-[var(--pay-green)]">${totalExtraPay.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2})}</span>
+                              <span className="text-[var(--pay-green)] tabular-nums">${totalExtraPay.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2})}</span>
                             </div>
                             {expandExtraPay && (
                               <div className="flex flex-col pl-3 text-[10px] opacity-90 font-normal mt-1 border-l-2 border-[var(--border-color)] ml-1">
                                 {pay.ot > 0 && (
-                                  <div className="flex justify-between py-1 border-b border-black/5">
+                                  <div className="flex justify-between py-1 border-b border-black/5 tabular-nums">
                                     <span>Overtime (1.5x) - {pay.otHrs}h:</span>
                                     <span className="text-[var(--ra-gold)]">${pay.ot.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2})}</span>
                                   </div>
                                 )}
 
                                 {pay.dt > 0 && (
-                                  <div className="flex justify-between py-1 border-b border-black/5">
+                                  <div className="flex justify-between py-1 border-b border-black/5 tabular-nums">
                                     <span>Double Time (2.0x) - {pay.dtHrs}h:</span>
                                     <span className="text-[var(--ra-gold)]">${pay.dt.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2})}</span>
                                   </div>
                                 )}
 
+                                {pay.surgeBreakdown && pay.surgeBreakdown.map((sItem) => (
+                                  <div key={sItem.key} className="flex justify-between py-1 border-b border-black/5 tabular-nums" data-testid={`audit-surge-${sItem.key}`}>
+                                    <span>
+                                      {sItem.mode === 'upgrade'
+                                        ? `Shift Upgrade (${formatMultiplierValue(sItem.multiplier)}x → +${formatMultiplierValue(sItem.effectiveMultiplier)}x) - ${sItem.hrs}h:`
+                                        : `Surge OT (${formatMultiplierValue(sItem.multiplier)}x Pickup) - ${sItem.hrs}h:`}
+                                    </span>
+                                    <span className="text-[#BE123C] dark:text-rose-400 font-semibold">
+                                      ${sItem.pay.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2})}
+                                    </span>
+                                  </div>
+                                ))}
+
                                 {pay.holPay > 0 && (
-                                  <div className="flex justify-between py-1 border-b border-black/5">
+                                  <div className="flex justify-between py-1 border-b border-black/5 tabular-nums">
                                     <span>Holiday Worked (+Pay) - {pay.holHrs}h:</span>
                                     <span className="text-[var(--pay-green)]">${pay.holPay.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2})}</span>
                                   </div>
@@ -3294,7 +3730,25 @@ export const Modals: React.FC<ModalsProps> = (props) => {
                 </>
               );
             })()}
-            <button className="modal-btn btn-cancel mt-4" onClick={() => closeModal('paycheckAudit')}>CLOSE</button>
+            <div className="flex gap-2 mt-4">
+              <button
+                type="button"
+                className="modal-btn bg-[var(--swa-blue)] text-white font-black flex-1 whitespace-nowrap"
+                onClick={() => {
+                  const target = { ...selectedPaycheck };
+                  closeModal('paycheckAudit');
+                  if (onSimulatePaycheck) {
+                    onSimulatePaycheck(target);
+                  } else {
+                    openModal('paySimulator');
+                  }
+                }}
+                data-testid="audit-open-simulator-btn"
+              >
+                SIMULATE WHAT-IF
+              </button>
+              <button className="modal-btn btn-cancel flex-1" onClick={() => closeModal('paycheckAudit')}>CLOSE</button>
+            </div>
           </div>
         </div>
       )}
@@ -4344,16 +4798,16 @@ export const Modals: React.FC<ModalsProps> = (props) => {
                 <div>
                   <div className="flex items-center gap-2">
                     <span className="text-xs font-black text-[var(--swa-blue)]">
-                      {user ? (user.displayName || 'Google Account') : 'Local Guest Mode'}
+                      {user ? (user.displayName || 'Google Account') : 'Signed Out'}
                     </span>
                     <span className={`text-[9px] px-2 py-0.5 rounded-full font-bold uppercase ${
                       user ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20' : 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/20'
                     }`}>
-                      {user ? 'Authenticated' : 'Offline / Local'}
+                      {user ? 'Authenticated' : 'Private Session'}
                     </span>
                   </div>
                   <p className="text-[11px] text-[var(--text-muted)] m-0 truncate max-w-[240px] sm:max-w-[280px]">
-                    {user ? user.email : 'Data saved locally on this browser'}
+                    {user ? user.email : 'No personal data stored on this device — sign in to load cloud schedule'}
                   </p>
                 </div>
               </div>
