@@ -29,6 +29,10 @@ import { QuickLogSpeedDial } from './components/QuickLogSpeedDial';
 import { PWAInstallPrompt } from './components/PWAInstallPrompt';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import { BidLineImportModal } from './components/BidLineImportModal';
+import { FlightDeck } from './components/FlightDeck';
+import { YearSkyline } from './components/YearSkyline';
+import { DataTools } from './components/DataTools';
+import { ShortcutsOverlay } from './components/ShortcutsOverlay';
 
 export default function App() {
   const {
@@ -98,6 +102,7 @@ export default function App() {
   });
 
   const [isQuickLogOpen, setIsQuickLogOpen] = useState(false);
+  const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   const [quickLogTargetDate, setQuickLogTargetDate] = useState<string>('');
   const isOnline = useOnlineStatus();
 
@@ -219,12 +224,18 @@ export default function App() {
         const d = new Date();
         setViewMonth(d.getMonth());
         setViewYear(d.getFullYear());
+      } else if (e.key === '?') {
+        setIsShortcutsOpen(o => !o);
+      } else if (e.key.toLowerCase() === 'n' && !e.ctrlKey && !e.metaKey && !e.altKey && !isLocked) {
+        e.preventDefault();
+        setQuickLogTargetDate('');
+        setIsQuickLogOpen(true);
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [viewMonth, viewYear, changeMonth, handleBackup, setViewYear, setViewMonth]);
+  }, [viewMonth, viewYear, changeMonth, handleBackup, setViewYear, setViewMonth, isLocked]);
 
   useEffect(() => {
     const s = calculate(viewYear, viewMonth, logs, midCounts, settings);
@@ -1667,6 +1678,18 @@ export default function App() {
         {/* Mobile PWA Install Banner */}
         <PWAInstallPrompt variant="banner" />
 
+        <FlightDeck
+          logs={logs}
+          viewMonth={viewMonth}
+          viewYear={viewYear}
+          isLocked={isLocked}
+          onQuickLog={() => { setQuickLogTargetDate(''); setIsQuickLogOpen(true); }}
+          onJumpToday={jumpToToday}
+          onOpenDay={handleOpenAddBlock}
+          onImport={() => openModal('bidLineImport')}
+          onShowShortcuts={() => setIsShortcutsOpen(true)}
+        />
+
         {/* Single Mobile Overview Toggle */}
         <div className="sm:hidden mb-2.5">
           <button
@@ -1676,7 +1699,7 @@ export default function App() {
           >
             <span className="flex items-center gap-2">
               <LayoutDashboard size={15} className="text-[var(--swa-blue)]" />
-              <span>{isMobileOverviewCollapsed ? 'Show Overview (Settings & Stats)' : 'Collapse Overview (Focus on Calendar)'}</span>
+              <span>{isMobileOverviewCollapsed ? 'Show balances & stats' : 'Hide balances & stats'}</span>
             </span>
             <span className="flex items-center gap-1 text-[11px] text-[var(--text-muted)] font-bold">
               <span>{isMobileOverviewCollapsed ? 'Expand' : 'Collapse'}</span>
@@ -1713,7 +1736,21 @@ export default function App() {
               viewYear={viewYear}
             />
           )}
+
+          <YearSkyline
+            logs={logs}
+            viewYear={viewYear}
+            viewMonth={viewMonth}
+            isYearView={isYearView}
+            onSelectMonth={(m) => {
+              setViewMonth(m);
+              setIsYearView(false);
+              requestAnimationFrame(() => document.getElementById('calendar-anchor')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+            }}
+          />
         </div>
+
+        <div id="calendar-anchor" className="scroll-mt-24" />
 
         <Controls 
           viewMonth={viewMonth}
@@ -1763,67 +1800,18 @@ export default function App() {
           triggerClearMonth={triggerClearMonth}
         />
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5 sm:gap-3 mt-6 sm:mt-8 max-w-5xl mx-auto">
-          {!isLocked && (
-            <>
-              <button 
-                className="flex items-center justify-center gap-1.5 sm:gap-2 px-3 py-2.5 bg-[var(--card-bg)] border border-[var(--swa-blue)]/50 text-[var(--swa-blue)] font-bold rounded-xl text-xs transition-all hover:border-[var(--swa-blue)] hover:bg-[var(--swa-blue)]/10 active:scale-95 cursor-pointer shadow-sm" 
-                onClick={() => openModal('bidLineImport')}
-                title="Import specific bid line from multi-tab Excel worksheet (.xlsx)"
-              >
-                <FileSpreadsheet size={14} className="flex-shrink-0" />
-                <span className="truncate">Bid Line (.xlsx)</span>
-              </button>
-
-              <button 
-                className="flex items-center justify-center gap-1.5 sm:gap-2 px-3 py-2.5 bg-[var(--card-bg)] border border-[var(--border-color)] text-[var(--pay-green)] font-bold rounded-xl text-xs transition-all hover:border-[var(--pay-green)] hover:bg-[var(--hover-bg)] active:scale-95 cursor-pointer shadow-sm" 
-                onClick={() => fileInputRef.current?.click()}
-                title="Upload RosterApps calendar report"
-              >
-                <Upload size={14} className="flex-shrink-0" />
-                <span className="truncate">Smart Import</span>
-              </button>
-              <input type="file" ref={fileInputRef} className="hidden" accept=".csv, .xlsx, .xls, .html, .htm, .xml" multiple onChange={handleSmartImport} />
-            </>
-          )}
-          
-          <button 
-            className="flex items-center justify-center gap-1.5 sm:gap-2 px-3 py-2.5 bg-[var(--card-bg)] border border-[var(--border-color)] text-[var(--pay-green)] font-bold rounded-xl text-xs transition-all hover:border-[var(--pay-green)] hover:bg-[var(--hover-bg)] active:scale-95 cursor-pointer shadow-sm" 
-            onClick={() => exportCSV(logs)}
-          >
-            <Download size={14} className="flex-shrink-0" />
-            <span className="truncate">Export Excel</span>
-          </button>
-
-          <button 
-            className="flex items-center justify-center gap-1.5 sm:gap-2 px-3 py-2.5 bg-[var(--card-bg)] border border-[var(--border-color)] text-[var(--swa-blue)] font-bold rounded-xl text-xs transition-all hover:border-[var(--swa-blue)] hover:bg-[var(--hover-bg)] active:scale-95 cursor-pointer shadow-sm" 
-            onClick={handleBackup}
-          >
-            <Download size={14} className="flex-shrink-0" />
-            <span className="truncate">Backup JSON</span>
-          </button>
-
-          <button 
-            className="flex items-center justify-center gap-1.5 sm:gap-2 px-3 py-2.5 bg-[var(--card-bg)] border border-[var(--border-color)] text-[var(--ra-purple)] font-bold rounded-xl text-xs transition-all hover:border-[var(--ra-purple)] hover:bg-[var(--hover-bg)] active:scale-95 cursor-pointer shadow-sm" 
-            onClick={() => backupInputRef.current?.click()}
-          >
-            <RotateCcw size={14} className="flex-shrink-0" />
-            <span className="truncate">Restore JSON</span>
-          </button>
-          <input type="file" ref={backupInputRef} className="hidden" accept=".json" onChange={handleImportBackup} />
-        </div>
-        
-        {!isLocked && (
-          <div className="text-center mt-5 sm:mt-6">
-            <button 
-              onClick={() => openModal('confirmReset')} 
-              className="inline-flex items-center justify-center gap-2 bg-[var(--card-bg)] border border-red-200 dark:border-red-900/40 text-[var(--swa-red)] px-4 sm:px-6 py-2 sm:py-2.5 font-bold cursor-pointer rounded-xl text-[11px] sm:text-xs transition-all hover:border-[var(--swa-red)] hover:bg-[var(--swa-red)] hover:text-white active:scale-95 shadow-sm"
-            >
-              <Trash2 size={13} />
-              <span>Reset All Calendar Data</span>
-            </button>
-          </div>
-        )}
+        <DataTools
+          isLocked={isLocked}
+          onBidLine={() => openModal('bidLineImport')}
+          onSmartImport={() => fileInputRef.current?.click()}
+          onExportExcel={() => exportCSV(logs)}
+          onExportCalendar={() => exportICS(logs)}
+          onBackup={handleBackup}
+          onRestore={() => backupInputRef.current?.click()}
+          onReset={() => openModal('confirmReset')}
+        />
+        <input type="file" ref={fileInputRef} className="hidden" accept=".csv, .xlsx, .xls, .html, .htm, .xml" multiple onChange={handleSmartImport} />
+        <input type="file" ref={backupInputRef} className="hidden" accept=".json" onChange={handleImportBackup} />
       </motion.div>
       )}
 
@@ -1907,6 +1895,8 @@ export default function App() {
         }}
         onOpenModal={openModal}
       />
+
+      <ShortcutsOverlay open={isShortcutsOpen} onClose={() => setIsShortcutsOpen(false)} />
 
       {/* Quick Log Shift Speed Dial Modal */}
       <QuickLogSpeedDial 

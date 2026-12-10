@@ -29,7 +29,7 @@ const themeIcons: Record<ThemeType, string> = {
   forest: '🌲'
 };
 
-export const BUILD_ID = '2026-11-12 18:10 PST';
+export const BUILD_ID = '2026-12-10 3D UI';
 
 const themes: ThemeType[] = ['light', 'dark', 'ocean', 'sunset', 'forest'];
 
@@ -91,13 +91,9 @@ export const Header: React.FC<HeaderProps> = ({
   };
 
   return (
-    <header className="sticky top-0 z-50 bg-[var(--header-bg)] text-white shadow-md border-b-[4px] border-[var(--header-border)] transition-colors backdrop-blur-md">
+    <header className="app-header sticky top-0 z-50 text-white shadow-lg shadow-black/10 transition-colors">
       {/* Top Tri-Color Airline Stripe */}
-      <div className="w-full h-1 flex">
-        <div className="flex-1 bg-[var(--swa-blue)]"></div>
-        <div className="flex-1 bg-[var(--swa-red)]"></div>
-        <div className="flex-1 bg-[var(--swa-yellow)]"></div>
-      </div>
+      <div className="w-full h-[3px] bg-gradient-to-r from-[var(--swa-blue)] via-[var(--swa-red)] to-[var(--swa-yellow)]"></div>
 
       <div className="max-w-[1600px] mx-auto px-3 sm:px-6 py-2.5 sm:py-3 flex items-center justify-between gap-2 sm:gap-4 flex-wrap">
         {/* Brand Header */}
@@ -112,7 +108,7 @@ export const Header: React.FC<HeaderProps> = ({
           <div className="flex flex-col">
             <span className="font-extrabold text-sm sm:text-lg tracking-tight italic flex items-center gap-1.5">
               LUV TRACKER
-              <span className="hidden xs:inline text-[10px] sm:text-xs font-semibold not-italic px-1.5 py-0.5 rounded-full bg-white/15 border border-white/25">2.0</span>
+              <span className="hidden xs:inline text-[10px] sm:text-xs font-semibold not-italic px-1.5 py-0.5 rounded-full bg-white/15 border border-white/25">3.0</span>
             </span>
             <div className="flex items-center gap-2 flex-wrap">
               <span className="text-[10px] sm:text-[11px] text-white/70 font-medium tracking-wide hidden sm:inline">SWA Attendance & Pay Portal</span>

@@ -15,7 +15,7 @@
     --swa-yellow: #FFBF27;
     --swa-orange: #FF8C00;
     --pay-green: #2E7D32;
-    --bg-grey: #F8FAFC;
+    --bg-grey: #F3F5FB;
     --ra-purple: #800080;
     --ra-red: #CC0000;
     --ra-light-green: #90EE90;
@@ -26,7 +26,7 @@
     
     --card-bg: #ffffff;
     --text-main: #0F172A;
-    --border-color: #E2E8F0;
+    --border-color: #E3E8F2;
     --header-bg: var(--swa-blue);
     --input-bg: #ffffff;
     --sub-bg: #F8FAFC;
@@ -43,8 +43,11 @@
     --tooltip-text: #ffffff;
     --header-border: var(--swa-red);
     
-    --card-shadow: 0 4px 20px -2px rgba(15, 23, 42, 0.05), 0 0 3px rgba(15, 23, 42, 0.02);
-    --card-radius: 1.25rem;
+    --card-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 28px -10px rgba(36, 60, 150, 0.14);
+    --card-radius: 1.4rem;
+    --glow-a: rgba(36, 60, 150, 0.16);
+    --glow-b: rgba(255, 25, 25, 0.08);
+    --glow-c: rgba(255, 191, 39, 0.14);
     
     /* Shift Colors */
     --sh-am: #4DB6AC;
@@ -58,6 +61,9 @@
   }
 
   [data-theme="dark"] {
+    --glow-a: color-mix(in srgb, var(--swa-blue) 22%, transparent);
+    --glow-b: rgba(255, 25, 25, 0.07);
+    --glow-c: rgba(255, 191, 39, 0.08);
     --bg-grey: #020617;
     --card-bg: #0F172A;
     --text-main: #F8FAFC;
@@ -86,6 +92,9 @@
   }
 
   [data-theme="ocean"] {
+    --glow-a: color-mix(in srgb, var(--swa-blue) 22%, transparent);
+    --glow-b: rgba(255, 25, 25, 0.07);
+    --glow-c: rgba(255, 191, 39, 0.08);
     --bg-grey: #082F49;
     --card-bg: #0C4A6E;
     --text-main: #F0F9FF;
@@ -112,6 +121,9 @@
   }
 
   [data-theme="sunset"] {
+    --glow-a: color-mix(in srgb, var(--swa-blue) 22%, transparent);
+    --glow-b: rgba(255, 25, 25, 0.07);
+    --glow-c: rgba(255, 191, 39, 0.08);
     --bg-grey: #450A0A;
     --card-bg: #7F1D1D;
     --text-main: #FEF2F2;
@@ -138,6 +150,9 @@
   }
 
   [data-theme="forest"] {
+    --glow-a: color-mix(in srgb, var(--swa-blue) 22%, transparent);
+    --glow-b: rgba(255, 25, 25, 0.07);
+    --glow-c: rgba(255, 191, 39, 0.08);
     --bg-grey: #022C22;
     --card-bg: #064E3B;
     --text-main: #F0FDF4;
@@ -172,6 +187,23 @@
     position: relative;
     min-height: 100vh;
     transition: background-color 0.3s ease;
+    background-image:
+      radial-gradient(60rem 40rem at 10% -10%, var(--glow-a), transparent 60%),
+      radial-gradient(50rem 35rem at 100% 0%, var(--glow-c), transparent 55%),
+      radial-gradient(45rem 40rem at 80% 110%, var(--glow-b), transparent 60%);
+    background-attachment: fixed;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--swa-blue);
+    outline-offset: 2px;
+    border-radius: 0.6rem;
+  }
+
+  ::selection { background: color-mix(in srgb, var(--swa-blue) 22%, transparent); }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
   }
 
   body::before {
@@ -193,8 +225,99 @@
 
 @layer components {
   .card {
-    @apply bg-[var(--card-bg)] rounded-[var(--card-radius)] shadow-[var(--card-shadow)] border border-[var(--border-color)] overflow-hidden transition-all duration-300;
+    @apply rounded-[var(--card-radius)] shadow-[var(--card-shadow)] border border-[var(--border-color)] overflow-hidden transition-all duration-300;
+    background-color: color-mix(in srgb, var(--card-bg) 88%, transparent);
+    backdrop-filter: blur(14px) saturate(1.2);
+    -webkit-backdrop-filter: blur(14px) saturate(1.2);
   }
+
+  /* ---------- App header ---------- */
+  .app-header {
+    background:
+      radial-gradient(40rem 12rem at 0% 0%, color-mix(in srgb, var(--swa-red) 22%, transparent), transparent 70%),
+      radial-gradient(30rem 10rem at 100% 0%, color-mix(in srgb, var(--swa-yellow) 18%, transparent), transparent 70%),
+      linear-gradient(120deg, var(--header-bg), color-mix(in srgb, var(--header-bg) 78%, #000));
+  }
+
+  /* ---------- Flight Deck hero ---------- */
+  .flight-deck {
+    background: linear-gradient(135deg,
+      color-mix(in srgb, var(--card-bg) 92%, var(--swa-blue)) 0%,
+      color-mix(in srgb, var(--card-bg) 96%, transparent) 55%,
+      color-mix(in srgb, var(--card-bg) 88%, var(--swa-yellow)) 100%);
+    box-shadow: var(--card-shadow);
+  }
+  .flight-deck-glow {
+    position: absolute; inset: -40%;
+    background:
+      radial-gradient(closest-side at 75% 45%, color-mix(in srgb, var(--swa-blue) 24%, transparent), transparent),
+      radial-gradient(closest-side at 95% 90%, color-mix(in srgb, var(--swa-red) 12%, transparent), transparent);
+    pointer-events: none;
+  }
+  .deck-tile {
+    @apply relative block rounded-2xl border border-[var(--border-color)] px-4 py-3.5 transition-all duration-200;
+    background-color: color-mix(in srgb, var(--card-bg) 80%, transparent);
+    backdrop-filter: blur(10px);
+  }
+  button.deck-tile:not(:disabled) { cursor: pointer; }
+  button.deck-tile:not(:disabled):hover {
+    transform: translateY(-2px);
+    border-color: color-mix(in srgb, var(--swa-blue) 45%, var(--border-color));
+    box-shadow: 0 12px 24px -14px color-mix(in srgb, var(--swa-blue) 60%, transparent);
+  }
+  .deck-tile-label {
+    @apply flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-[0.16em] text-[var(--text-muted)];
+  }
+  .deck-pill {
+    @apply absolute top-3 right-3 text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full;
+  }
+  .legend-dot { @apply inline-block w-2 h-2 rounded-full; }
+
+  .btn-primary {
+    @apply inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-extrabold text-white cursor-pointer transition-all active:scale-95;
+    background: linear-gradient(135deg, var(--swa-blue), color-mix(in srgb, var(--swa-blue) 70%, var(--ra-purple)));
+    box-shadow: 0 10px 22px -10px color-mix(in srgb, var(--swa-blue) 80%, transparent);
+  }
+  .btn-primary:hover { filter: brightness(1.08); transform: translateY(-1px); }
+  .btn-soft {
+    @apply inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold cursor-pointer transition-all active:scale-95 border border-[var(--border-color)] text-[var(--text-main)];
+    background-color: color-mix(in srgb, var(--card-bg) 75%, transparent);
+  }
+  .btn-soft:hover { background-color: var(--hover-bg); }
+
+  .kbd, .kbd-hint {
+    @apply inline-flex items-center justify-center min-w-[1.4rem] h-[1.4rem] px-1.5 rounded-md text-[10px] font-bold font-mono;
+  }
+  .kbd { @apply border border-[var(--border-color)] bg-[var(--sub-bg)] text-[var(--text-main)] shadow-[inset_0_-2px_0_var(--border-color)]; }
+  .kbd-hint { @apply hidden sm:inline-flex bg-white/20 text-current; }
+  .btn-soft .kbd-hint { @apply bg-[var(--sub-bg)]; }
+
+  /* ---------- Skyline ---------- */
+  .skyline-bg {
+    background:
+      radial-gradient(ellipse at 50% 120%, color-mix(in srgb, var(--swa-blue) 16%, transparent), transparent 65%),
+      linear-gradient(to bottom, transparent, color-mix(in srgb, var(--sub-bg) 60%, transparent));
+  }
+
+  /* ---------- Data tools ---------- */
+  .section-eyebrow {
+    @apply mt-0 mb-2.5 text-[10px] font-extrabold uppercase tracking-[0.18em] text-[var(--text-muted)];
+  }
+  .tool-tile {
+    @apply flex items-center gap-3 w-full rounded-2xl border border-[var(--border-color)] px-3 py-2.5 cursor-pointer transition-all duration-200 active:scale-[0.98];
+    background-color: color-mix(in srgb, var(--sub-bg) 55%, transparent);
+  }
+  .tool-tile:hover {
+    border-color: color-mix(in srgb, var(--tone) 50%, var(--border-color));
+    background-color: color-mix(in srgb, var(--tone) 7%, var(--card-bg));
+    transform: translateY(-1px);
+  }
+  .tool-icon {
+    @apply w-10 h-10 shrink-0 rounded-xl flex items-center justify-center transition-transform duration-200;
+    color: var(--tone);
+    background-color: color-mix(in srgb, var(--tone) 13%, transparent);
+  }
+  .tool-tile:hover .tool-icon { transform: rotate(-6deg) scale(1.06); }
 
   .action-btn {
     @apply border border-[var(--border-color)] px-4 py-2 rounded-xl font-bold text-xs cursor-pointer transition-all text-center hover:bg-[var(--hover-bg)] active:scale-95 shadow-sm;
@@ -203,12 +326,13 @@
   }
 
   .modal {
-    @apply fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-[1000] flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto;
+    @apply fixed inset-0 bg-slate-950/60 backdrop-blur-md z-[1000] flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto;
   }
 
   .modal-box {
-    @apply w-full max-w-[440px] p-5 sm:p-6 rounded-t-3xl sm:rounded-2xl border-t-[8px] border-[var(--swa-blue)] shadow-2xl max-h-[92vh] overflow-y-auto;
+    @apply w-full max-w-[440px] p-5 sm:p-6 rounded-t-3xl sm:rounded-3xl border border-[var(--border-color)] max-h-[92vh] overflow-y-auto;
     background-color: var(--card-bg);
+    box-shadow: inset 0 4px 0 var(--swa-blue), 0 30px 60px -20px rgba(2, 6, 23, 0.55);
     color: var(--text-main);
   }
 
