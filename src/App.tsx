@@ -1,8 +1,7 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback, Suspense, lazy } from 'react';
 import { 
-  Download, Upload, FileJson, FileSpreadsheet, Trash2, Info, Save, ShieldCheck, ShieldAlert,
-  Lock, Unlock, Settings as SettingsIcon, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Plus, 
-  RotateCcw, DollarSign, Clock, AlertCircle, CheckCircle2,
+  Trash2, RotateCcw, CheckCircle2,
+  Lock, Unlock,
   LayoutDashboard, ChevronDown, ChevronUp 
 } from 'lucide-react';
 import { Header } from './components/Header';
@@ -10,28 +9,41 @@ import { SettingsBar } from './components/SettingsBar';
 import { Dashboard } from './components/Dashboard';
 import { Controls } from './components/Controls';
 import { Calendar } from './components/Calendar';
-import { Modals } from './components/Modals';
 import { useScheduleData } from './hooks/useScheduleData';
 import { calculate, getEffectiveSalaryAndLevel, getPtoBalanceOnDate, processEntryWithBalances, getRollingYearStats, formatPto } from './utils/calculations';
 import { 
   exportCSV, exportBackup, formatStandardDate, parseCSVLine, 
-  saveToHandle, exportICS 
+  exportICS 
 } from './utils/importExport';
-import { saveHandleToIndexedDB, getHandleFromIndexedDB } from './utils/indexedDB';
-import { FmlaCase, Settings } from './types';
+import { getHandleFromIndexedDB } from './utils/indexedDB';
+import { FmlaCase } from './types';
 import { shiftContentKey, collectNewlyAddedIdsAndKeys } from './utils/shiftSync';
 import { useToast } from './contexts/ToastContext';
-import * as XLSX from 'xlsx';
 import { motion, AnimatePresence } from 'motion/react';
 import { useModalStore } from './store/useModalStore';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { QuickLogSpeedDial } from './components/QuickLogSpeedDial';
 import { PWAInstallPrompt } from './components/PWAInstallPrompt';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
-import { BidLineImportModal } from './components/BidLineImportModal';
+
+const loadModalsChunk = () => import('./components/Modals').then((m) => ({ default: m.Modals }));
+const LazyModals = lazy(loadModalsChunk);
 import { FlightDeck } from './components/FlightDeck';
-import { DataTools } from './components/DataTools';
 import { ShortcutsOverlay } from './components/ShortcutsOverlay';
+const LazyBidLineImportModal = lazy(() =>
+  import('./components/BidLineImportModal').then((m) => ({ default: m.BidLineImportModal }))
+);
+const LazyPaycheckSimulatorModal = lazy(() =>
+  import('./components/PaycheckSimulatorModal').then((m) => ({ default: m.PaycheckSimulatorModal }))
+);
+
+const INLINE_MODAL_KEYS = new Set([
+  'confirmReset',
+  'confirmRestore',
+  'importSuccess',
+  'bidLineImport',
+  'paySimulator'
+]);
 
 export default function App() {
   const {
@@ -41,7 +53,7 @@ export default function App() {
     settings, updateSettings, overwriteSettings, cardPrefs, updateCardPrefs, theme, toggleTheme, setTheme,
     viewMonth, setViewMonth, viewYear, setViewYear, isYearView, setIsYearView, clearLogs,
     direction, changeMonth, changeYear, isLocked, setIsLocked,
-    lockedMonths, toggleLockMonth, setLockedMonths, updateLockedMonths, showSavedIndicator, syncToGoogleSheets, forceSyncToCloud, pullFromCloud
+    lockedMonths, toggleLockMonth, updateLockedMonths, showSavedIndicator, syncToGoogleSheets, forceSyncToCloud, pullFromCloud
   } = useScheduleData();
 
   const { modals: modalsState, openModal, closeModal } = useModalStore();
@@ -59,9 +71,8 @@ export default function App() {
   const [logHrs, setLogHrs] = useState<string>('8');
 
   const [ptoWarningMessage, setPtoWarningMessage] = useState<string>('');
-  const [stats, setStats] = useState<any>(null);
-  const [currentAttHistory, setCurrentAttHistory] = useState<any[]>([]);
   const [selectedPaycheck, setSelectedPaycheck] = useState<{y: number, m: number, d: number} | null>(null);
+  const [simulatorTargetPaycheck, setSimulatorTargetPaycheck] = useState<{y: number, m: number, d: number} | null>(null);
 
   const [importMessage, setImportMessage] = useState<string>('');
   const [pendingRestoreData, setPendingRestoreData] = useState<any>(null);
@@ -174,7 +185,238 @@ export default function App() {
     loadHandle();
   }, []);
 
-  const handleBackup = React.useCallback(async () => {
+  // Warm up core Modals chunk quietly during browser idle time after initial paint
+  useEffect(() => {
+    const win = window as any;
+    if (typeof win.requestIdleCallback === 'function') {
+      const id = win.requestIdleCallback(() => {
+        loadModalsChunk().catch(() => {});
+      });
+      return () => win.cancelIdleCallback?.(id);
+    }
+    const timer = window.setTimeout(() => {
+      loadModalsChunk().catch(() => {});
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  const jumpToToday = useCallback(() => {
+    const today = new Date();
+    setViewMonth(today.getMonth());
+    setViewYear(today.getFullYear());
+    setIsYearView(false);
+    const todayDs = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    setTimeout(() => {
+      const el = document.getElementById(`day-item-${todayDs}`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 120);
+  }, [setViewMonth, setViewYear, setIsYearView]);
+
+  // Single-pass synchronous calculation of schedule, attendance, and FMLA metrics (eliminates double render on month switch)
+  const { stats, currentAttHistory } = useMemo(() => {
+    const s = calculate(viewYear, viewMonth, logs, midCounts, settings);
+    const today = new Date();
+
+    let rollingStats;
+    let isAsOfTodayObj = false;
+    let reusedCalYearStats = false;
+
+    if (isYearView) {
+      if (viewYear === today.getFullYear()) {
+        rollingStats = getRollingYearStats(viewYear, today.getMonth(), logs, settings, today);
+        isAsOfTodayObj = true;
+      } else {
+        rollingStats = getRollingYearStats(viewYear, 11, logs, settings);
+        reusedCalYearStats = true;
+      }
+    } else {
+      rollingStats = getRollingYearStats(viewYear, viewMonth, logs, settings);
+      if (viewMonth === 11) reusedCalYearStats = true;
+    }
+
+    const { unptoHrs, uuCount, tardyCount, nsCount, attHistory } = rollingStats;
+
+    const calYearStats = reusedCalYearStats
+      ? rollingStats
+      : getRollingYearStats(viewYear, 11, logs, settings);
+    const {
+      unptoHrs: calUnptoHrs,
+      uuCount: calUuCount,
+      tardyCount: calTardyCount,
+      nsCount: calNsCount,
+      attHistory: calAttHistory
+    } = calYearStats;
+
+    let dropDateText = 'N/A';
+    if (attHistory.length > 0) {
+      const oldestDate = new Date(attHistory[0].date + 'T00:00:00');
+      oldestDate.setFullYear(oldestDate.getFullYear() + 1);
+      dropDateText = oldestDate.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+    }
+
+    let points = 0;
+    if (nsCount >= 1) points++;
+    if (nsCount >= 2) points++;
+    if (nsCount >= 3) points++;
+    if (tardyCount >= 4) points++;
+    if (tardyCount >= 5) points++;
+    if (tardyCount >= 6) points++;
+    if (unptoHrs >= 56) points++;
+    if (unptoHrs >= 64) points++;
+    if (unptoHrs >= 72) points++;
+    if (uuCount >= 3) points++;
+    if (uuCount >= 4) points++;
+    if (uuCount >= 5) points++;
+
+    const attMet = points >= 3 ? 3 : points >= 2 ? 2 : points >= 1 ? 1 : 0;
+
+    let manualMet = 0;
+    let manualDropDateText = 'N/A';
+
+    let perfLetters: any[] = [];
+    try {
+      perfLetters = JSON.parse(settings.perfLetters || '[]');
+    } catch {
+      perfLetters = [];
+    }
+
+    if (perfLetters.length === 0 && settings.attOverride && settings.attOverride !== 'auto') {
+      const parts = settings.attOverride.split('|');
+      if (parts.length > 1 && parts[1]) {
+        perfLetters.push({ id: 'legacy', level: parseInt(parts[0], 10), date: parts[1] });
+      }
+    }
+
+    const activeViewMonth = isYearView ? 11 : viewMonth;
+    const viewDate = new Date(viewYear, activeViewMonth + 1, 0);
+    viewDate.setHours(0, 0, 0, 0);
+
+    const activeLetters: any[] = [];
+
+    perfLetters.forEach((letter) => {
+      let isActive = true;
+      let dropDateObj: Date | null = null;
+
+      if (letter.date) {
+        const issueDateObj = new Date(letter.date + 'T00:00:00');
+        dropDateObj = new Date(letter.date + 'T00:00:00');
+        dropDateObj.setFullYear(dropDateObj.getFullYear() + 1);
+
+        if (viewDate >= dropDateObj || viewDate < issueDateObj) {
+          isActive = false;
+        }
+      }
+
+      if (isActive) {
+        activeLetters.push({ ...letter, dropDateObj });
+      }
+    });
+
+    if (activeLetters.length > 0) {
+      let totalLevel = 0;
+      let latestDropDateObj: Date | null = null;
+      let hasNoExpiration = false;
+
+      activeLetters.forEach((letter) => {
+        totalLevel += letter.level;
+        if (letter.dropDateObj) {
+          if (!latestDropDateObj || letter.dropDateObj > latestDropDateObj) {
+            latestDropDateObj = letter.dropDateObj;
+          }
+        } else {
+          hasNoExpiration = true;
+        }
+      });
+
+      manualMet = Math.min(totalLevel, 3);
+      if (hasNoExpiration) {
+        manualDropDateText = 'No Expiration';
+      } else if (latestDropDateObj) {
+        manualDropDateText = (latestDropDateObj as Date).toLocaleDateString(undefined, {
+          month: 'short',
+          day: 'numeric',
+          year: 'numeric'
+        });
+      }
+    }
+
+    const getLetter = (lvl: number) => (lvl === 3 ? 'FLOW' : lvl === 2 ? 'LOW' : lvl === 1 ? 'LOE' : 'CLEAR');
+    const getColor = (lvl: number) =>
+      lvl === 3
+        ? 'var(--swa-red)'
+        : lvl === 2
+        ? 'var(--swa-orange)'
+        : lvl === 1
+        ? 'var(--swa-yellow)'
+        : 'var(--pay-green)';
+
+    const attLetter = getLetter(attMet);
+    const attColor = getColor(attMet);
+    const manualLetter = getLetter(manualMet);
+    const manualColor = getColor(manualMet);
+
+    // Single-pass FMLA case usage lookup
+    const perCaseUsed: Record<string, number> = {};
+    if (fmlaCases.length > 0) {
+      for (const d in logs) {
+        const entries = logs[d];
+        if (!Array.isArray(entries)) continue;
+        for (let i = 0; i < entries.length; i++) {
+          const e = entries[i];
+          if (e.type === 'FMLA-P' || e.type === 'FML-UNP') {
+            const hrs = parseFloat(e.hrs as any) || 8;
+            if (fmlaCases.length <= 1) {
+              const k = String(fmlaCases[0].num);
+              perCaseUsed[k] = (perCaseUsed[k] || 0) + hrs;
+            } else if (e.fmlaCase !== undefined) {
+              const k = String(e.fmlaCase);
+              perCaseUsed[k] = (perCaseUsed[k] || 0) + hrs;
+            }
+          }
+        }
+      }
+    }
+
+    const fmlaCasesData = fmlaCases.map((c) => {
+      const used = perCaseUsed[String(c.num)] || 0;
+      const remaining =
+        c.leaveType === 'Continuous' || c.isContinuous ? 0 : (parseFloat(c.bal as any) || 0) - used;
+      return { ...c, used, remaining };
+    });
+
+    return {
+      stats: {
+        ...s,
+        unptoHrs,
+        uuCount,
+        tardyCount,
+        nsCount,
+        attMet,
+        attLetter,
+        attColor,
+        manualMet,
+        manualLetter,
+        manualColor,
+        dropDateText,
+        fmlaCasesData,
+        manualDropDateText,
+        tMet: Math.max(attMet, manualMet),
+        isCurrentYear: viewYear === today.getFullYear(),
+        isAsOfToday: isAsOfTodayObj,
+        todayStr: today.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }),
+        calUnptoHrs,
+        calUuCount,
+        calTardyCount,
+        calNsCount,
+        calAttHistory
+      },
+      currentAttHistory: attHistory
+    };
+  }, [logs, midCounts, settings, viewMonth, viewYear, fmlaCases, isYearView]);
+
+  const handleBackup = useCallback(async () => {
     try {
       await exportBackup(
         logs,
@@ -196,33 +438,41 @@ export default function App() {
     }
   }, [logs, midCounts, settings, cardPrefs, fmlaCases, stats, currentAttHistory, viewYear, viewMonth, theme, isLocked, lockedMonths, showToast]);
 
+  const isAnyModalOpen = useMemo(() => Object.values(modalsState).some(Boolean), [modalsState]);
+  const isAnyCoreModalOpen = useMemo(
+    () => Object.entries(modalsState).some(([key, open]) => open && !INLINE_MODAL_KEYS.has(key)),
+    [modalsState]
+  );
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Don't trigger if user is typing in an input or textarea
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) {
+      if (
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement ||
+        e.target instanceof HTMLSelectElement ||
+        (e.target instanceof HTMLElement && e.target.isContentEditable)
+      ) {
         return;
       }
 
-      // Ctrl+S or Cmd+S for backup
-      if ((e.ctrlKey || e.metaKey) && e.key === 's') {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
         handleBackup();
         return;
       }
 
-      // Arrow keys for navigation
+      if (isAnyModalOpen) return;
+
       if (e.key === 'ArrowLeft') {
         changeMonth(-1);
       } else if (e.key === 'ArrowRight') {
         changeMonth(1);
       } else if (e.key === 'ArrowUp') {
-        setViewYear(viewYear - 1);
+        changeYear(-1);
       } else if (e.key === 'ArrowDown') {
-        setViewYear(viewYear + 1);
+        changeYear(1);
       } else if (e.key.toLowerCase() === 't') {
-        const d = new Date();
-        setViewMonth(d.getMonth());
-        setViewYear(d.getFullYear());
+        jumpToToday();
       } else if (e.key === '?') {
         setIsShortcutsOpen(o => !o);
       } else if (e.key.toLowerCase() === 'n' && !e.ctrlKey && !e.metaKey && !e.altKey && !isLocked) {
@@ -234,167 +484,7 @@ export default function App() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [viewMonth, viewYear, changeMonth, handleBackup, setViewYear, setViewMonth, isLocked]);
-
-  useEffect(() => {
-    const s = calculate(viewYear, viewMonth, logs, midCounts, settings);
-    const today = new Date();
-    
-    // 1. Calculate Rolling Stats (main active stats)
-    let rollingStats;
-    let isAsOfTodayObj = false;
-    
-    if (isYearView) {
-      if (viewYear === today.getFullYear()) {
-        rollingStats = getRollingYearStats(viewYear, today.getMonth(), logs, settings, today);
-        isAsOfTodayObj = true;
-      } else {
-        rollingStats = getRollingYearStats(viewYear, 11, logs, settings);
-      }
-    } else {
-      rollingStats = getRollingYearStats(viewYear, viewMonth, logs, settings);
-    }
-    
-    const { unptoHrs, uuCount, tardyCount, nsCount, attHistory } = rollingStats;
-    
-    // 2. Separate Calendar Year Stats
-    const calYearStats = getRollingYearStats(viewYear, 11, logs, settings);
-    const { 
-      unptoHrs: calUnptoHrs, 
-      uuCount: calUuCount, 
-      tardyCount: calTardyCount, 
-      nsCount: calNsCount, 
-      attHistory: calAttHistory 
-    } = calYearStats;
-
-    let dropDateText = "N/A";
-    if (attHistory.length > 0) {
-      const oldestDate = new Date(attHistory[0].date + "T00:00:00");
-      oldestDate.setFullYear(oldestDate.getFullYear() + 1);
-      dropDateText = oldestDate.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
-    }
-
-    let points = 0;
-    if (nsCount >= 1) points++; if (nsCount >= 2) points++; if (nsCount >= 3) points++;
-    if (tardyCount >= 4) points++; if (tardyCount >= 5) points++; if (tardyCount >= 6) points++;
-    if (unptoHrs >= 56) points++; if (unptoHrs >= 64) points++; if (unptoHrs >= 72) points++;
-    if (uuCount >= 3) points++; if (uuCount >= 4) points++; if (uuCount >= 5) points++;
-
-    let attMet = points >= 3 ? 3 : points >= 2 ? 2 : points >= 1 ? 1 : 0;
-    
-    let manualMet = 0;
-    let manualDropDateText = "N/A";
-    
-    let perfLetters: any[] = [];
-    try {
-      try { perfLetters = JSON.parse(settings.perfLetters || '[]'); } catch(e) { perfLetters = []; }
-    } catch (e) {}
-
-    // Fallback/Migration for old attOverride
-    if (perfLetters.length === 0 && settings.attOverride && settings.attOverride !== 'auto') {
-      const parts = settings.attOverride.split('|');
-      if (parts.length > 1 && parts[1]) {
-        perfLetters.push({ id: 'legacy', level: parseInt(parts[0], 10), date: parts[1] });
-      }
-      // If no date in legacy override, we ignore it to avoid infinite LOW status
-    }
-
-    // Find active performance letters for the currently viewed month (or end of year in Year View)
-    const activeViewMonth = isYearView ? 11 : viewMonth;
-    const viewDate = new Date(viewYear, activeViewMonth + 1, 0);
-    viewDate.setHours(0,0,0,0);
-
-    let activeLetters: any[] = [];
-
-    perfLetters.forEach(letter => {
-      let isActive = true;
-      let dropDateObj: Date | null = null;
-
-      if (letter.date) {
-        const issueDateObj = new Date(letter.date + "T00:00:00");
-        dropDateObj = new Date(letter.date + "T00:00:00");
-        dropDateObj.setFullYear(dropDateObj.getFullYear() + 1);
-
-        if (viewDate >= dropDateObj || viewDate < issueDateObj) {
-          isActive = false;
-        }
-      }
-
-      if (isActive) {
-        activeLetters.push({ ...letter, dropDateObj });
-      }
-    });
-
-    if (activeLetters.length > 0) {
-      let totalLevel = 0;
-      let latestDropDateObj: Date | null = null;
-      let hasNoExpiration = false;
-
-      activeLetters.forEach(letter => {
-        totalLevel += letter.level;
-        if (letter.dropDateObj) {
-          if (!latestDropDateObj || letter.dropDateObj > latestDropDateObj) {
-            latestDropDateObj = letter.dropDateObj;
-          }
-        } else {
-          hasNoExpiration = true;
-        }
-      });
-
-      manualMet = Math.min(totalLevel, 3);
-      if (hasNoExpiration) {
-        manualDropDateText = "No Expiration";
-      } else if (latestDropDateObj) {
-        manualDropDateText = latestDropDateObj.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
-      }
-    }
-
-    const getLetter = (lvl: number) => lvl === 3 ? "FLOW" : lvl === 2 ? "LOW" : lvl === 1 ? "LOE" : "CLEAR";
-    const getColor = (lvl: number) => lvl === 3 ? "var(--swa-red)" : lvl === 2 ? "var(--swa-orange)" : lvl === 1 ? "var(--swa-yellow)" : "var(--pay-green)";
-
-    const attLetter = getLetter(attMet);
-    const attColor = getColor(attMet);
-    const manualLetter = getLetter(manualMet);
-    const manualColor = getColor(manualMet);
-
-    const fmlaCasesData = fmlaCases.map(c => {
-      let used = 0;
-      for (const d in logs) {
-        if (Array.isArray(logs[d])) {
-          logs[d].forEach(e => {
-            if ((e.type === 'FMLA-P' || e.type === 'FML-UNP')) {
-              if (fmlaCases.length <= 1 || String(e.fmlaCase) === String(c.num)) {
-                used += parseFloat(e.hrs as any) || 8;
-              }
-            }
-          });
-        }
-      }
-      const remaining = (c.leaveType === "Continuous" || c.isContinuous) ? 0 : (parseFloat(c.bal as any) || 0) - used;
-      return { ...c, used, remaining };
-    });
-
-    setStats({
-      ...s,
-      unptoHrs, uuCount, tardyCount, nsCount, 
-      attMet, attLetter, attColor, 
-      manualMet, manualLetter, manualColor,
-      dropDateText, fmlaCasesData, manualDropDateText,
-      tMet: Math.max(attMet, manualMet), // For backward compatibility with alert-lvl class
-      
-      // New Calendar Year and Today's status fields
-      isCurrentYear: viewYear === today.getFullYear(),
-      isAsOfToday: isAsOfTodayObj,
-      todayStr: today.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }),
-      
-      calUnptoHrs,
-      calUuCount,
-      calTardyCount,
-      calNsCount,
-      calAttHistory
-    });
-    setCurrentAttHistory(attHistory);
-  }, [logs, midCounts, settings, viewMonth, viewYear, fmlaCases, isYearView]);
+  }, [changeMonth, changeYear, handleBackup, jumpToToday, isAnyModalOpen, isLocked]);
 
   const handleOpenAddBlock = (ds: string) => {
     setActiveDate(ds);
@@ -548,19 +638,7 @@ export default function App() {
     }
   };
 
-  const jumpToToday = () => {
-    const today = new Date();
-    setViewMonth(today.getMonth());
-    setViewYear(today.getFullYear());
-    setIsYearView(false);
-    const todayDs = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-    setTimeout(() => {
-      const el = document.getElementById(`day-item-${todayDs}`);
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }
-    }, 150);
-  };
+
 
   const saveEditBlock = (entry: any) => {
     if (editDate && editIndex !== null) {
@@ -766,31 +844,7 @@ export default function App() {
     updateLogs(newLogs);
   };
 
-  const moveMonth = (n: number) => {
-    let m = viewMonth + n;
-    let y = viewYear;
-    if (m > 11) { m = 0; y++; }
-    if (m < 0) { m = 11; y--; }
-    setViewMonth(m);
-    setViewYear(y);
-  };
 
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      const activeTag = document.activeElement?.tagName.toLowerCase();
-      if (activeTag === 'input' || activeTag === 'textarea' || activeTag === 'select') return;
-      
-      if (e.key === 'ArrowLeft') {
-        moveMonth(-1);
-      } else if (e.key === 'ArrowRight') {
-        moveMonth(1);
-      } else if (e.key.toLowerCase() === 't') {
-        jumpToToday();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [viewMonth, viewYear]);
 
   const clearMonthData = () => {
     const targetY = clearTarget ? clearTarget.year : viewYear;
@@ -1056,8 +1110,19 @@ export default function App() {
           if (type === 'DT') type = 'OT';
           const hrs = parseFloat(parts[2]), prem = parts[3] === "Yes";
           let otRule = "std";
-          if (parts[4] === "Double Time (2x)") otRule = "dt";
-          else if (parts[4] === "Combo (1.5x / 2x)") otRule = "conj_shift";
+          const rawRule = (parts[4] || '').trim();
+          const surgeMatch = rawRule.match(/^Surge\s*\((\d+(?:\.\d+)?)x\s*(Pickup|Upgrade)\)$/i);
+          if (surgeMatch) {
+            const multVal = parseFloat(surgeMatch[1]);
+            const isUpg = surgeMatch[2].toLowerCase() === 'upgrade';
+            otRule = `${isUpg ? 'upg' : 'mult'}_${Math.min(10, Math.max(1.05, Math.round(multVal * 100) / 100))}`;
+          } else if (/^(mult|upg)_(\d+(?:\.\d+)?)$/.test(rawRule)) {
+            otRule = rawRule;
+          } else if (rawRule === "Double Time (2x)") {
+            otRule = "dt";
+          } else if (rawRule === "Combo (1.5x / 2x)") {
+            otRule = "conj_shift";
+          }
 
           if (isNaN(hrs)) return 0;
           if (!newLogs[d] || !Array.isArray(newLogs[d])) newLogs[d] = [];
@@ -1130,9 +1195,10 @@ export default function App() {
             importErrors.push(`Failed to read file: ${file.name}`);
             resolve(0);
           };
-          reader.onload = function(e) {
+          reader.onload = async function(e) {
             let localNewEntries = 0;
             try {
+              const XLSX = await import('xlsx');
               const data = new Uint8Array(e.target?.result as ArrayBuffer);
               const workbook = XLSX.read(data, {type: 'array'});
               if (workbook.SheetNames && workbook.SheetNames.length > 1) {
@@ -1504,78 +1570,27 @@ export default function App() {
     closeModal('confirmRestore');
   };
 
-  const getYearBaseSalary = () => {
-    const ds = `${viewYear}-01-01`;
-    const { salary } = getEffectiveSalaryAndLevel(ds, settings);
-    return "$" + salary.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
-  };
+  const salarySummary = useMemo(() => {
+    const { salary: janBase } = getEffectiveSalaryAndLevel(`${viewYear}-01-01`, settings);
+    const { salary: marCalc } = getEffectiveSalaryAndLevel(`${viewYear}-03-01`, settings);
+    const { salary: decEnd } = getEffectiveSalaryAndLevel(`${viewYear}-12-31`, settings);
+    const monthDs = `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}-01`;
+    const { salary: monthSalary, level: monthLevel } = getEffectiveSalaryAndLevel(monthDs, settings);
 
-  const calculatedSalary = () => {
-    const ds = `${viewYear}-03-01`;
-    const { salary } = getEffectiveSalaryAndLevel(ds, settings);
-    return "$" + salary.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
-  };
+    const fmt = (n: number) =>
+      '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-  const endOfYearSalary = () => {
-    const ds = `${viewYear}-12-31`;
-    const { salary } = getEffectiveSalaryAndLevel(ds, settings);
-    return "$" + salary.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
-  };
-
-  const effectiveLevel = () => {
-    const ds = `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}-01`;
-    const { level } = getEffectiveSalaryAndLevel(ds, settings);
-    return level;
-  };
-
-  const hourlyRate = () => {
-    const { salary: base } = getEffectiveSalaryAndLevel(`${viewYear}-01-01`, settings);
-    const ds = `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}-01`;
-    const { salary } = getEffectiveSalaryAndLevel(ds, settings);
-    const hrlyBase = base / 2080; 
-    const hrlyEff = salary / 2080;
-    return "$" + hrlyBase.toFixed(2) + " / $" + hrlyEff.toFixed(2);
-  };
+    return {
+      baseSalary: fmt(janBase),
+      calculatedSalary: fmt(marCalc),
+      endOfYearSalary: fmt(decEnd),
+      effectiveLevel: monthLevel,
+      hourlyRate: `$${(janBase / 2080).toFixed(2)} / $${(monthSalary / 2080).toFixed(2)}`
+    };
+  }, [viewYear, viewMonth, settings]);
 
   return (
-    <div className={`min-h-screen bg-[var(--bg-grey)] text-[var(--text-main)] font-sans transition-colors duration-300 ${isLocked ? 'is-locked' : ''}`}>
-      {isDevHost && !dismissDevNotice && (
-        <div className="bg-amber-500 text-slate-950 px-3 py-1.5 text-xs font-semibold flex items-center justify-between gap-2 shadow-sm border-b border-amber-600 relative z-50 flex-wrap">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="bg-slate-950 text-amber-400 text-[10px] uppercase font-black px-1.5 py-0.5 rounded">Dev Preview URL</span>
-            <span>Experiencing 401 Unauthorized errors on mobile? Open your permanent Shared App link:</span>
-          </div>
-          <div className="flex items-center gap-1.5 shrink-0">
-            <a 
-              href={sharedHostUrl}
-              target="_top"
-              rel="noopener noreferrer"
-              className="bg-slate-950 hover:bg-slate-900 text-white px-2.5 py-1 rounded text-[11px] font-bold transition flex items-center gap-1"
-            >
-              Open Shared App ↗
-            </a>
-            <button
-              onClick={() => {
-                navigator.clipboard.writeText(sharedHostUrl);
-                showToast('Shared App URL copied to clipboard!', 'success');
-              }}
-              className="bg-amber-600/30 hover:bg-amber-600/50 text-slate-950 px-2 py-1 rounded text-[11px] font-bold transition cursor-pointer"
-            >
-              Copy Link
-            </button>
-            <button
-              onClick={() => {
-                setDismissDevNotice(true);
-                try { sessionStorage.setItem('swa_dismiss_dev_notice', 'true'); } catch {}
-              }}
-              className="text-slate-950/70 hover:text-slate-950 p-1 text-xs cursor-pointer ml-1"
-              title="Dismiss"
-            >
-              ✕
-            </button>
-          </div>
-        </div>
-      )}
+    <div className={`min-h-[100dvh] flex flex-col bg-[var(--bg-grey)] text-[var(--text-main)] font-sans transition-colors duration-200 ${isLocked ? 'is-locked' : ''}`}>
       <Header 
         theme={theme}
         toggleTheme={toggleTheme} 
@@ -1587,6 +1602,12 @@ export default function App() {
         cloudSyncError={cloudSyncError}
         login={login}
         logout={logout}
+        onOpenBidLineImport={() => openModal('bidLineImport')}
+        onTriggerSmartImport={() => fileInputRef.current?.click()}
+        onExportCSV={() => exportCSV(logs)}
+        onExportICS={() => exportICS(logs)}
+        onBackupJSON={handleBackup}
+        onTriggerRestoreJSON={() => backupInputRef.current?.click()}
         backupToSheets={() => {
           showToast('Backing up to Google Sheets...', 'info');
           syncToGoogleSheets({ logs, midCounts, fmlaCases, cardPrefs, settings, lockedMonths })
@@ -1658,7 +1679,49 @@ export default function App() {
           }
         }}
       />
+
+      {isDevHost && !dismissDevNotice && (
+        <div className="bg-amber-500 text-slate-950 px-3 py-1.5 text-xs font-semibold flex items-center justify-between gap-2 shadow-sm border-b border-amber-600 relative z-30 flex-wrap">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="bg-slate-950 text-amber-400 text-[10px] uppercase font-black px-1.5 py-0.5 rounded">Dev Preview URL</span>
+            <span>Experiencing 401 Unauthorized errors on mobile? Open your permanent Shared App link:</span>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <a 
+              href={sharedHostUrl}
+              target="_top"
+              rel="noopener noreferrer"
+              className="bg-slate-950 hover:bg-slate-900 text-white px-2.5 py-1 rounded text-[11px] font-bold transition flex items-center gap-1"
+            >
+              Open Shared App ↗
+            </a>
+            <button
+              onClick={() => {
+                navigator.clipboard.writeText(sharedHostUrl);
+                showToast('Shared App URL copied to clipboard!', 'success');
+              }}
+              className="bg-amber-600/30 hover:bg-amber-600/50 text-slate-950 px-2 py-1 rounded text-[11px] font-bold transition cursor-pointer"
+            >
+              Copy Link
+            </button>
+            <button
+              onClick={() => {
+                setDismissDevNotice(true);
+                try { sessionStorage.setItem('swa_dismiss_dev_notice', 'true'); } catch {}
+              }}
+              className="text-slate-950/70 hover:text-slate-950 p-1 text-xs cursor-pointer ml-1"
+              title="Dismiss"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+      )}
       
+      <main
+        data-testid="main-scroll-area"
+        className="flex-1 w-full flex flex-col pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-[calc(1.5rem+env(safe-area-inset-bottom))]"
+      >
       {isInitializingAuth ? (
         <div
           data-testid="auth-initializing"
@@ -1668,12 +1731,24 @@ export default function App() {
           <span className="text-xs font-bold uppercase tracking-wider">Loading account status...</span>
         </div>
       ) : (
-      <motion.div 
-        initial={{ opacity: 0, y: 15 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.3 }}
-        className="max-w-[1600px] w-full mx-auto my-2 sm:my-4 px-2.5 sm:px-6 lg:px-8 pb-24 md:pb-12 box-border"
-      >
+      <div className="max-w-[1600px] w-full mx-auto my-2 sm:my-3.5 px-2.5 sm:px-6 lg:px-8 pb-4 md:pb-8 box-border">
+        {/* Hidden File Inputs Triggered from Header Data & Tools Menu */}
+        <input
+          type="file"
+          ref={fileInputRef}
+          className="hidden"
+          accept=".csv, .xlsx, .xls, .html, .htm, .xml"
+          multiple
+          onChange={handleSmartImport}
+        />
+        <input
+          type="file"
+          ref={backupInputRef}
+          className="hidden"
+          accept=".json"
+          onChange={handleImportBackup}
+        />
+
         {/* Mobile PWA Install Banner */}
         <PWAInstallPrompt variant="banner" />
 
@@ -1712,14 +1787,14 @@ export default function App() {
           <SettingsBar 
             settings={settings} 
             updateSettings={updateSettings} 
-            baseSalary={getYearBaseSalary()}
-            calculatedSalary={calculatedSalary()}
-            endOfYearSalary={endOfYearSalary()}
-            hourlyRate={hourlyRate()}
+            baseSalary={salarySummary.baseSalary}
+            calculatedSalary={salarySummary.calculatedSalary}
+            endOfYearSalary={salarySummary.endOfYearSalary}
+            hourlyRate={salarySummary.hourlyRate}
             fmlaCases={fmlaCases}
             logs={logs}
             viewYear={viewYear}
-            effectiveLevel={effectiveLevel()}
+            effectiveLevel={salarySummary.effectiveLevel}
             resetAppData={resetAppData}
           />
 
@@ -1733,6 +1808,10 @@ export default function App() {
               logs={logs}
               isLocked={isLocked}
               viewYear={viewYear}
+              onOpenSimulator={() => {
+                setSimulatorTargetPaycheck(null);
+                openModal('paySimulator');
+              }}
             />
           )}
         </div>
@@ -1784,28 +1863,16 @@ export default function App() {
           toggleLockMonth={toggleLockMonth}
           triggerClearMonth={triggerClearMonth}
         />
-
-        <DataTools
-          isLocked={isLocked}
-          onBidLine={() => openModal('bidLineImport')}
-          onSmartImport={() => fileInputRef.current?.click()}
-          onExportExcel={() => exportCSV(logs)}
-          onExportCalendar={() => exportICS(logs)}
-          onBackup={handleBackup}
-          onRestore={() => backupInputRef.current?.click()}
-          onReset={() => openModal('confirmReset')}
-        />
-        <input type="file" ref={fileInputRef} className="hidden" accept=".csv, .xlsx, .xls, .html, .htm, .xml" multiple onChange={handleSmartImport} />
-        <input type="file" ref={backupInputRef} className="hidden" accept=".json" onChange={handleImportBackup} />
-      </motion.div>
+      </div>
       )}
 
-      <footer className="mt-12 mb-20 px-6 text-center">
+      <footer className="mt-auto pt-8 pb-16 md:pb-6 px-6 text-center" data-testid="app-footer">
         <p className="text-[10px] text-[var(--text-muted)] max-w-2xl mx-auto leading-relaxed opacity-60">
           <span className="font-bold text-[var(--swa-red)] uppercase tracking-widest mr-1">Disclaimer:</span>
           Use at your own risk. You are solely responsible for keeping track of your own balances and updating your schedules accurately on this app. This tool is for estimation and tracking purposes only.
         </p>
       </footer>
+      </main>
 
       {/* Auto-saved Persisted Indicator */}
       <AnimatePresence>
@@ -1815,7 +1882,7 @@ export default function App() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 10, scale: 0.95 }}
             transition={{ type: "spring", stiffness: 350, damping: 25 }}
-            className="fixed bottom-20 sm:bottom-6 left-4 sm:left-6 bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:bg-emerald-950/40 dark:border-emerald-800/60 dark:text-emerald-400 px-4 py-2.5 rounded-full flex items-center gap-2 text-xs font-black uppercase tracking-wider shadow-lg backdrop-blur-sm z-[999] pointer-events-none"
+            className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:bottom-[calc(1.5rem+env(safe-area-inset-bottom))] left-4 sm:left-6 bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:bg-emerald-950/40 dark:border-emerald-800/60 dark:text-emerald-400 px-4 py-2.5 rounded-full flex items-center gap-2 text-xs font-black uppercase tracking-wider shadow-lg backdrop-blur-sm z-[999] pointer-events-none"
           >
             <CheckCircle2 size={16} className="text-emerald-500 dark:text-emerald-400" />
             <span>Changes Saved</span>
@@ -1828,7 +1895,8 @@ export default function App() {
         whileHover={{ scale: 1.1 }}
         whileTap={{ scale: 0.9 }}
         onClick={() => setIsLocked(!isLocked)}
-        className={`fixed bottom-[max(5.25rem,calc(env(safe-area-inset-bottom)+4.25rem))] sm:bottom-6 right-4 sm:right-6 w-12 sm:w-14 h-12 sm:h-14 rounded-full flex items-center justify-center shadow-2xl z-[90] transition-all lock-toggle ${isLocked ? 'bg-[var(--swa-red)] text-white' : 'bg-[var(--swa-blue)] text-white'}`}
+        data-testid="floating-lock-btn"
+        className={`fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:bottom-[calc(1.5rem+env(safe-area-inset-bottom))] right-4 sm:right-6 w-12 sm:w-14 h-12 sm:h-14 rounded-full flex items-center justify-center shadow-2xl z-[90] transition-all lock-toggle ${isLocked ? 'bg-[var(--swa-red)] text-white' : 'bg-[var(--swa-blue)] text-white'}`}
         title={isLocked ? "Calendar is Locked" : "Calendar is Unlocked"}
       >
         {isLocked ? <Lock size={20} className="sm:w-6 sm:h-6" /> : <Unlock size={20} className="sm:w-6 sm:h-6" />}
@@ -1987,64 +2055,89 @@ export default function App() {
         </div>
       )}
 
-      {/* Bid Line Excel Importer Modal */}
-      <BidLineImportModal
-        isOpen={!!modalsState.bidLineImport}
-        onClose={() => closeModal('bidLineImport')}
-        logs={logs}
-        onImportLogs={(newLogs, targetMonth, targetYear, msg) => {
-          const reAddedKeys = collectNewlyAddedIdsAndKeys(logs, newLogs);
-          updateLogs(newLogs, { reAddedKeys });
-          setViewMonth(targetMonth);
-          setViewYear(targetYear);
-          showToast(msg, 'success');
-        }}
-        viewMonth={viewMonth}
-        viewYear={viewYear}
-      />
+      {/* Lazy-Loaded Heavy Modal Suites (Only Fetched & Rendered When Opened) */}
+      <Suspense fallback={null}>
+        {modalsState.bidLineImport && (
+          <LazyBidLineImportModal
+            isOpen={!!modalsState.bidLineImport}
+            onClose={() => closeModal('bidLineImport')}
+            logs={logs}
+            onImportLogs={(newLogs, targetMonth, targetYear, msg) => {
+              const reAddedKeys = collectNewlyAddedIdsAndKeys(logs, newLogs);
+              updateLogs(newLogs, { reAddedKeys });
+              setViewMonth(targetMonth);
+              setViewYear(targetYear);
+              showToast(msg, 'success');
+            }}
+            viewMonth={viewMonth}
+            viewYear={viewYear}
+          />
+        )}
 
-      <Modals 
-        user={user}
-        cloudSyncState={cloudSyncState}
-        cloudSyncError={cloudSyncError}
-        login={login}
-        logout={logout}
-        forceSyncToCloud={forceSyncToCloud}
-        pullFromCloud={pullFromCloud}
-        handleBackup={handleBackup}
-        activeDate={activeDate}
-        editDate={editDate}
-        editIndex={editIndex}
-        logs={logs}
-        fmlaCases={fmlaCases}
-        settings={settings}
-        cardPrefs={cardPrefs}
-        viewYear={viewYear}
-        viewMonth={viewMonth}
-        midCounts={midCounts}
-        currentAttHistory={currentAttHistory}
-        stats={stats}
-        executeSave={executeSave}
-        removeEntry={removeEntry}
-        saveEditBlock={saveEditBlock}
-        addFmlaCase={addFmlaCase}
-        updateFmlaCase={updateFmlaCase}
-        removeFmlaCase={removeFmlaCase}
-        setOverride={setOverride}
-        updateToggles={updateCardPrefs}
-        saveBulkMid={saveBulkMid}
-        addManualInfraction={addManualInfraction}
-        updateLogs={updateLogs}
-        logHrs={logHrs}
-        setLogHrs={setLogHrs}
-        updateSettings={updateSettings}
-        selectedPaycheck={selectedPaycheck}
-        clearMonthData={clearMonthData}
-        duplicateEntryToNextDay={duplicateEntryToNextDay}
-        ptoWarningMessage={ptoWarningMessage}
-        clearTarget={clearTarget}
-        lockedMonths={lockedMonths}
-      />
+        {modalsState.paySimulator && (
+          <LazyPaycheckSimulatorModal
+            isOpen={!!modalsState.paySimulator}
+            onClose={() => closeModal('paySimulator')}
+            initialPaycheck={simulatorTargetPaycheck}
+            logs={logs}
+            midCounts={midCounts}
+            settings={settings}
+            stats={stats}
+            isSignedIn={!!user}
+            updateSettings={updateSettings}
+            onOpenPaySettings={() => openModal('settings')}
+          />
+        )}
+
+        {isAnyCoreModalOpen && (
+          <LazyModals
+            user={user}
+            cloudSyncState={cloudSyncState}
+            cloudSyncError={cloudSyncError}
+            login={login}
+            logout={logout}
+            forceSyncToCloud={forceSyncToCloud}
+            pullFromCloud={pullFromCloud}
+            handleBackup={handleBackup}
+            activeDate={activeDate}
+            editDate={editDate}
+            editIndex={editIndex}
+            logs={logs}
+            fmlaCases={fmlaCases}
+            settings={settings}
+            cardPrefs={cardPrefs}
+            viewYear={viewYear}
+            viewMonth={viewMonth}
+            midCounts={midCounts}
+            currentAttHistory={currentAttHistory}
+            stats={stats}
+            executeSave={executeSave}
+            removeEntry={removeEntry}
+            saveEditBlock={saveEditBlock}
+            addFmlaCase={addFmlaCase}
+            updateFmlaCase={updateFmlaCase}
+            removeFmlaCase={removeFmlaCase}
+            setOverride={setOverride}
+            updateToggles={updateCardPrefs}
+            saveBulkMid={saveBulkMid}
+            addManualInfraction={addManualInfraction}
+            updateLogs={updateLogs}
+            logHrs={logHrs}
+            setLogHrs={setLogHrs}
+            updateSettings={updateSettings}
+            selectedPaycheck={selectedPaycheck}
+            clearMonthData={clearMonthData}
+            duplicateEntryToNextDay={duplicateEntryToNextDay}
+            ptoWarningMessage={ptoWarningMessage}
+            clearTarget={clearTarget}
+            lockedMonths={lockedMonths}
+            onSimulatePaycheck={(paycheck) => {
+              setSimulatorTargetPaycheck(paycheck);
+              openModal('paySimulator');
+            }}
+          />
+        )}
+      </Suspense>
     </div>
   );
 }

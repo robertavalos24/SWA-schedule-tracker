@@ -7,12 +7,14 @@ export interface ShiftTombstone {
   date: string;
   contentKey?: string;
   deletedAt: number;
+  seq?: number;
   cloudConfirmed: boolean;
   confirmedAt?: number;
 }
 
 export type TombstoneMap = Record<string, ShiftTombstone>;
 export type DeletedKeyMap = Record<string, number>;
+export type PendingRestoredMap = Record<string, number>;
 
 export interface LogEntry {
   id?: string;
@@ -70,6 +72,22 @@ export interface RuleDef {
   dtThresholdOtHrs: string;
 }
 
+export interface PaySimulationPreset {
+  id: string;
+  name: string;
+  otHrs: number;
+  dtHrs: number;
+  surgeHrs?: number;
+  surgeMult?: number;
+  surgeMode?: 'pickup' | 'upgrade';
+  holWorkedHrs: number;
+  extraMidShifts: number;
+  wopHrs: number;
+  k401PctOverride: number | null;
+  previewTaxes: boolean;
+  updatedAt?: number;
+}
+
 export interface Settings {
   rules?: RuleDef[];
   hireDate: string;
@@ -105,6 +123,7 @@ export interface Settings {
   taxDependents: string;
   fedTaxExempt: string;
   payHistory?: PayHistoryEvent[];
+  savedPaySimulations?: PaySimulationPreset[];
 }
 
 export type LogsState = Record<string, LogEntry[]>;

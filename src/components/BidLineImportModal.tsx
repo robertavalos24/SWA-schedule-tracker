@@ -682,10 +682,10 @@ export const BidLineImportModal: React.FC<BidLineImportModalProps> = ({
 
   return (
     <div 
-      className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[1050] p-2 sm:p-4 overflow-y-auto"
+      className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center z-[1050] p-0 sm:p-4 overflow-y-auto"
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
-      <div className="bg-[var(--card-bg)] text-[var(--text-main)] w-full max-w-5xl rounded-2xl shadow-2xl border border-[var(--border-color)] overflow-hidden my-auto flex flex-col max-h-[92vh]">
+      <div className="bg-[var(--card-bg)] text-[var(--text-main)] w-full max-w-5xl rounded-t-3xl sm:rounded-2xl shadow-2xl border border-[var(--border-color)] overflow-hidden sm:my-auto flex flex-col max-h-[92dvh]">
         {/* Modal Header */}
         <div className="p-4 sm:p-5 border-b border-[var(--border-color)] bg-[var(--sub-bg)] flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
@@ -1061,7 +1061,7 @@ export const BidLineImportModal: React.FC<BidLineImportModalProps> = ({
         </div>
 
         {/* Modal Footer */}
-        <div className="p-4 sm:p-5 border-t border-[var(--border-color)] bg-[var(--sub-bg)] flex items-center justify-between gap-3">
+        <div className="p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:p-5 border-t border-[var(--border-color)] bg-[var(--sub-bg)] flex items-center justify-between gap-3">
           <button
             onClick={onClose}
             className="px-4 py-2 border border-[var(--border-color)] hover:bg-[var(--hover-bg)] text-[var(--text-main)] font-bold rounded-xl text-xs transition active:scale-95 cursor-pointer"

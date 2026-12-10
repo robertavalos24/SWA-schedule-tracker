@@ -1,4 +1,4 @@
-import { DeletedKeyMap, LogEntry, LogsState, ShiftTombstone, TombstoneMap } from '../types';
+import { DeletedKeyMap, LogEntry, LogsState, PendingRestoredMap, ShiftTombstone, TombstoneMap } from '../types';
 
 // Keep confirmed ID tombstones for 180 days so offline/secondary devices also drop deleted shifts on Pull/merge.
 // Unconfirmed tombstones (cloudConfirmed === false) are NEVER pruned until a fresh read of the cloud copy confirms the shift is gone.
@@ -265,7 +265,8 @@ export function recordDeletedShifts(
   prevLogs: LogsState,
   nextLogs: LogsState,
   existingTombstones: TombstoneMap,
-  existingDeletedKeys: DeletedKeyMap = {}
+  existingDeletedKeys: DeletedKeyMap = {},
+  mutationSeq?: number
 ): {
   updatedTombstones: TombstoneMap;
   updatedDeletedKeys: DeletedKeyMap;
@@ -311,6 +312,7 @@ export function recordDeletedShifts(
           date: dateKey,
           contentKey: contentRemoved ? cKey : undefined,
           deletedAt: now,
+          seq: mutationSeq,
           cloudConfirmed: false,
         };
         newlyDeletedIds.push(primaryId);
@@ -448,21 +450,51 @@ export function removeRestoredIdsFromTombstones(
   return removeItemsFromDeleteLists(restored, existingTombstones, {}).updatedTombstones;
 }
 
+function buildExcludedRestoreMap(
+  excludeItems?: Iterable<string> | PendingRestoredMap | null,
+  defaultSeq = Number.MAX_SAFE_INTEGER
+): Map<string, number> {
+  const map = new Map<string, number>();
+  if (!excludeItems) return map;
+  if (typeof (excludeItems as any)[Symbol.iterator] === 'function') {
+    for (const item of excludeItems as Iterable<string>) {
+      if (typeof item === 'string' && item.trim()) {
+        map.set(item.trim(), defaultSeq);
+      }
+    }
+    return map;
+  }
+  if (typeof excludeItems === 'object') {
+    for (const [k, v] of Object.entries(excludeItems)) {
+      if (k.trim() && typeof v === 'number' && Number.isFinite(v)) {
+        map.set(k.trim(), v);
+      }
+    }
+  }
+  return map;
+}
+
 /**
  * Merges cloud `deletedShiftIds` ({ [shiftId]: deletedAtMs }) into local tombstones,
- * skipping any IDs/keys in `excludeIds` (e.g. `restoredShiftIds`).
+ * skipping any IDs/keys in `excludeIds` ONLY if the tombstone was NOT created at a newer sequence than the restore!
  */
 export function mergeCloudTombstones(
   localTombstones: TombstoneMap,
   cloudDeletedIds?: Record<string, any> | null,
-  excludeIds?: Iterable<string>
+  excludeIds?: Iterable<string> | PendingRestoredMap | null
 ): TombstoneMap {
-  const excluded = new Set<string>(excludeIds || []);
+  const excludedMap = buildExcludedRestoreMap(excludeIds);
   const merged: TombstoneMap = {};
   for (const [id, t] of Object.entries(localTombstones || {})) {
-    if (!excluded.has(id)) {
-      merged[id] = t;
+    const restoreSeq = excludedMap.get(id);
+    if (restoreSeq !== undefined) {
+      // Never erase a local tombstone whose mutation sequence is strictly newer than the restore!
+      if (typeof t?.seq === 'number' && t.seq > restoreSeq) {
+        merged[id] = t;
+      }
+      continue;
     }
+    merged[id] = t;
   }
 
   if (!cloudDeletedIds || typeof cloudDeletedIds !== 'object') {
@@ -473,7 +505,7 @@ export function mergeCloudTombstones(
   for (const [id, rawTs] of Object.entries(cloudDeletedIds)) {
     if (!isValidFirestoreFieldKey(id)) continue;
     const cleanId = id.trim();
-    if (excluded.has(cleanId)) continue;
+    if (excludedMap.has(cleanId) && !merged[cleanId]) continue;
     const deletedAt = typeof rawTs === 'number' && Number.isFinite(rawTs) ? rawTs : now;
     if (!merged[cleanId]) {
       merged[cleanId] = {
@@ -489,21 +521,29 @@ export function mergeCloudTombstones(
 
 /**
  * Merges cloud `deletedShiftKeys` ({ [contentKey]: deletedAtMs }) into local `deletedShiftKeys`,
- * skipping any keys in `excludeKeys` (e.g. `restoredShiftIds` or intentionally re-added shifts).
+ * skipping any keys in `excludeKeys` ONLY if the local deleted key was NOT recorded at a newer sequence than the restore!
  */
 export function mergeCloudDeletedKeys(
   localDeletedKeys: DeletedKeyMap,
   cloudDeletedKeys?: Record<string, any> | null,
-  excludeKeys?: Iterable<string>
+  excludeKeys?: Iterable<string> | PendingRestoredMap | null,
+  localDeletedKeySeqs?: Record<string, number> | null
 ): DeletedKeyMap {
-  const excluded = new Set<string>(excludeKeys || []);
+  const excludedMap = buildExcludedRestoreMap(excludeKeys);
   const merged: DeletedKeyMap = {};
   const now = Date.now();
 
   for (const [k, ts] of Object.entries(localDeletedKeys || {})) {
     if (!isValidFirestoreFieldKey(k)) continue;
     const cleanKey = k.trim();
-    if (excluded.has(cleanKey)) continue;
+    const restoreSeq = excludedMap.get(cleanKey);
+    if (restoreSeq !== undefined) {
+      const delSeq = localDeletedKeySeqs?.[cleanKey];
+      if (typeof delSeq === 'number' && delSeq > restoreSeq) {
+        merged[cleanKey] = typeof ts === 'number' && Number.isFinite(ts) ? Math.trunc(ts) : now;
+      }
+      continue;
+    }
     merged[cleanKey] = typeof ts === 'number' && Number.isFinite(ts) ? Math.trunc(ts) : now;
   }
 
@@ -511,7 +551,7 @@ export function mergeCloudDeletedKeys(
     for (const [k, rawTs] of Object.entries(cloudDeletedKeys)) {
       if (!isValidFirestoreFieldKey(k)) continue;
       const cleanKey = k.trim();
-      if (excluded.has(cleanKey)) continue;
+      if (excludedMap.has(cleanKey) && !(cleanKey in merged)) continue;
       const ts = typeof rawTs === 'number' && Number.isFinite(rawTs) ? Math.trunc(rawTs) : now;
       merged[cleanKey] = merged[cleanKey] ? Math.max(merged[cleanKey], ts) : ts;
     }

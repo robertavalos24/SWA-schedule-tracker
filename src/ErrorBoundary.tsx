@@ -29,6 +29,12 @@ export class ErrorBoundary extends Component<Props, State> {
   private handleEmergencyExport = () => {
     try {
       const backup: Record<string, any> = {};
+      for (let i = 0; i < sessionStorage.length; i++) {
+        const key = sessionStorage.key(i);
+        if (key && key.startsWith('swa_')) {
+          backup[key] = sessionStorage.getItem(key);
+        }
+      }
       for (let i = 0; i < localStorage.length; i++) {
         const key = localStorage.key(i);
         if (key && key.startsWith('swa_')) {
@@ -43,7 +49,7 @@ export class ErrorBoundary extends Component<Props, State> {
       a.click();
       URL.revokeObjectURL(url);
     } catch (e) {
-      alert('Could not export emergency backup: ' + (e instanceof Error ? e.message : String(e)));
+      console.error('Could not export emergency backup:', e);
     }
   };
 
@@ -54,7 +60,7 @@ export class ErrorBoundary extends Component<Props, State> {
   public render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen flex items-center justify-center bg-slate-900 text-slate-100 p-6 font-sans">
+        <div className="min-h-[100dvh] flex items-center justify-center bg-slate-900 text-slate-100 p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-[calc(1.5rem+env(safe-area-inset-top))] font-sans">
           <div className="max-w-lg w-full bg-slate-800 border border-slate-700 rounded-3xl p-8 shadow-2xl flex flex-col gap-6 text-center">
             <div className="w-16 h-16 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center mx-auto text-amber-400 text-2xl font-black">
               ✈️
@@ -63,7 +69,7 @@ export class ErrorBoundary extends Component<Props, State> {
             <div>
               <h2 className="text-2xl font-black tracking-tight text-white mb-2">LUV TRACKER Encountered an Issue</h2>
               <p className="text-sm text-slate-400 leading-relaxed">
-                Your schedule and attendance data in local storage is safe. You can reload the page or export an emergency backup copy of your data.
+                Your cloud schedule in Firestore is safe. You can reload the page or export an emergency backup of your active session.
               </p>
             </div>
 

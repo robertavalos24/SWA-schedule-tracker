@@ -36,8 +36,8 @@ export const Controls: React.FC<ControlsProps> = ({
   const isCurrentMonthLocked = isLocked || lockedMonths.includes(currentMonthKey);
 
   return (
-    <div className="flex flex-col gap-3 sm:gap-4 mb-4 sm:mb-6">
-      <div className="flex flex-col md:flex-row items-center justify-between gap-3 sm:gap-4 bg-[var(--card-bg)] p-3 sm:p-4 rounded-2xl shadow-sm border border-[var(--border-color)]">
+    <div className="flex flex-col gap-2.5 mb-3">
+      <div className="flex flex-col md:flex-row items-center justify-between gap-2.5 sm:gap-3 bg-[var(--card-bg)] p-2.5 sm:p-3 rounded-2xl shadow-xs border border-[var(--border-color)]">
         {/* Left Actions */}
         <div className="flex items-center justify-center sm:justify-start gap-2 flex-wrap w-full md:w-auto order-2 md:order-1">
           {!isYearView && (

@@ -13,13 +13,26 @@ export default defineConfig(({mode}) => {
       VitePWA({
         registerType: 'autoUpdate',
         useCredentials: true,
-        includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png'],
+        includeAssets: [
+          'favicon.ico',
+          'icon.svg',
+          'favicon-32x32.png',
+          'apple-touch-icon.png',
+          'pwa-192x192.png',
+          'pwa-512x512.png',
+          'pwa-maskable-512x512.png',
+          'assets/aistudio/luv-tracker-v3-icon_3974ab64.jpg',
+          'assets/aistudio/luv-tracker-v3-lockup_7832cc82.jpg',
+        ],
         devOptions: {
           enabled: false,
         },
         workbox: {
+          cleanupOutdatedCaches: true,
+          clientsClaim: true,
+          skipWaiting: true,
           maximumFileSizeToCacheInBytes: 5000000,
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          globPatterns: ['**/*.{js,css,html,ico,png,jpg,svg,woff,woff2}'],
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [/^\/__/, /^\/api/],
           runtimeCaching: [
@@ -56,10 +69,10 @@ export default defineConfig(({mode}) => {
         manifest: {
           id: '/',
           name: 'LUV TRACKER',
-          short_name: 'LUV TRACKER',
+          short_name: 'LUV Tracker',
           description: 'Southwest Airlines Schedule & Attendance Tracking',
-          theme_color: '#00467F',
-          background_color: '#00467F',
+          theme_color: '#080E1E',
+          background_color: '#080E1E',
           display: 'standalone',
           display_override: ['standalone', 'minimal-ui', 'browser'],
           start_url: '/',
@@ -98,6 +111,27 @@ export default defineConfig(({mode}) => {
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),
+      },
+    },
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (id.includes('node_modules/firebase') || id.includes('node_modules/@firebase')) {
+              return 'vendor-firebase';
+            }
+            if (id.includes('node_modules/motion') || id.includes('node_modules/framer-motion')) {
+              return 'vendor-motion';
+            }
+            if (
+              id.includes('node_modules/react/') ||
+              id.includes('node_modules/react-dom/') ||
+              id.includes('node_modules/zustand/')
+            ) {
+              return 'vendor-react';
+            }
+          },
+        },
       },
     },
     server: {

@@ -10,8 +10,8 @@ import {
 import {
   initializeAuth,
   getAuth,
-  indexedDBLocalPersistence,
-  browserLocalPersistence,
+  setPersistence,
+  browserSessionPersistence,
   inMemoryPersistence,
   browserPopupRedirectResolver,
   GoogleAuthProvider,
@@ -25,50 +25,107 @@ import {
 } from 'firebase/auth';
 import firebaseConfig from '../firebase-applet-config.json';
 
+/**
+ * Purges any persistent Firebase Auth / Firestore artifacts from localStorage and IndexedDB
+ * so login tokens and schedule records NEVER persist on disk across tab closes, logoffs, or sign-outs.
+ */
+export function purgePersistentFirebaseCaches(options?: { clearSessionAuthKeys?: boolean }): void {
+  if (typeof window === 'undefined') return;
+
+  // 1. Remove any legacy firebase:* keys from persistent localStorage
+  try {
+    const localKeysToRemove: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const k = window.localStorage.key(i);
+      if (k && (k.startsWith('firebase:') || k.startsWith('firebaseLocalStorage'))) {
+        localKeysToRemove.push(k);
+      }
+    }
+    localKeysToRemove.forEach((k) => window.localStorage.removeItem(k));
+  } catch {}
+
+  // 2. Optionally remove sessionStorage auth keys on explicit sign-out
+  if (options?.clearSessionAuthKeys) {
+    try {
+      const sessionKeysToRemove: string[] = [];
+      for (let i = 0; i < window.sessionStorage.length; i++) {
+        const k = window.sessionStorage.key(i);
+        if (k && (k.startsWith('firebase:') || k === 'luv_gtoken')) {
+          sessionKeysToRemove.push(k);
+        }
+      }
+      sessionKeysToRemove.forEach((k) => window.sessionStorage.removeItem(k));
+    } catch {}
+  }
+
+  // 3. Delete legacy persistent IndexedDB stores (firebaseLocalStorageDb & firestore caches)
+  if (window.indexedDB) {
+    const knownPersistentDbs = [
+      'firebaseLocalStorageDb',
+      'firebase-heartbeat-database',
+    ];
+    for (const name of knownPersistentDbs) {
+      try {
+        window.indexedDB.deleteDatabase(name);
+      } catch {}
+    }
+
+    try {
+      if (typeof window.indexedDB.databases === 'function') {
+        window.indexedDB
+          .databases()
+          .then((dbs) => {
+            dbs.forEach((dbInfo) => {
+              if (
+                dbInfo.name &&
+                (dbInfo.name.includes('firestore') || dbInfo.name === 'firebaseLocalStorageDb')
+              ) {
+                try {
+                  window.indexedDB.deleteDatabase(dbInfo.name);
+                } catch {}
+              }
+            });
+          })
+          .catch(() => {});
+      }
+    } catch {}
+  }
+}
+
+// Sweep any leftover disk auth/firestore caches from older builds BEFORE initializing Firebase Auth
+purgePersistentFirebaseCaches();
+
 // Initialize Firebase App
 const app = initializeApp(firebaseConfig);
 
-// Initialize Firebase Authentication with Multi-Tiered Persistence:
-// 1. indexedDBLocalPersistence (standard modern browser persistence)
-// 2. browserLocalPersistence (localStorage fallback when IndexedDB is blocked or restricted by Safari ITP / iframes)
-// 3. inMemoryPersistence (guaranteed fallback if storage is completely partitioned)
+// Initialize Firebase Authentication strictly with Tab-Scoped Persistence:
+// 1. browserSessionPersistence (lives ONLY in tab sessionStorage — automatically destroyed when tab/browser closes or OS logs off)
+// 2. inMemoryPersistence (fallback if sessionStorage is restricted in partitioned contexts)
 let auth: Auth;
 try {
   auth = initializeAuth(app, {
-    persistence: [indexedDBLocalPersistence, browserLocalPersistence, inMemoryPersistence],
+    persistence: [browserSessionPersistence, inMemoryPersistence],
     popupRedirectResolver: browserPopupRedirectResolver,
   });
 } catch (err) {
-  console.warn('Firebase initializeAuth note (already initialized or fallback):', err);
+  console.warn('Firebase initializeAuth note (already initialized, enforcing session persistence):', err);
   auth = getAuth(app);
-}
-
-// Purge any legacy Firestore IndexedDB caches that could hold stuck mutations or stale shifts
-if (typeof window !== 'undefined' && window.indexedDB) {
-  try {
-    if (typeof window.indexedDB.databases === 'function') {
-      window.indexedDB.databases().then((dbs) => {
-        dbs.forEach((dbInfo) => {
-          if (dbInfo.name && dbInfo.name.includes('firestore')) {
-            try {
-              window.indexedDB.deleteDatabase(dbInfo.name);
-            } catch {}
-          }
-        });
-      }).catch(() => {});
-    }
-  } catch {}
+  setPersistence(auth, browserSessionPersistence).catch(() => {});
 }
 
 // Initialize Cloud Firestore with memoryLocalCache and auto-detected long polling
-// so the SDK never replays stale IndexedDB mutations or triggers WebChannel 400 errors in iframes
+// so the SDK never writes schedule data to IndexedDB on disk or triggers WebChannel 400 errors
 const dbId = (firebaseConfig as any).firestoreDatabaseId || '(default)';
 let db: Firestore;
 try {
-  db = initializeFirestore(app, {
-    localCache: memoryLocalCache(),
-    experimentalAutoDetectLongPolling: true,
-  }, dbId);
+  db = initializeFirestore(
+    app,
+    {
+      localCache: memoryLocalCache(),
+      experimentalAutoDetectLongPolling: true,
+    },
+    dbId
+  );
 } catch (err1) {
   console.warn('Firestore memoryLocalCache init warning, falling back to getFirestore:', err1);
   db = getFirestore(app, dbId);
@@ -124,15 +181,21 @@ const isMobileOrRestricted = (): boolean => {
   return isIframe || isMobile;
 };
 
+const REVOKED_AUTH_CODES = new Set([
+  'auth/user-token-expired',
+  'auth/user-disabled',
+  'auth/user-not-found',
+  'auth/invalid-user-token',
+]);
+
 /**
- * Initializes authentication listener and immediately processes any redirect result
- * returning from mobile Safari's redirect flow.
+ * Initializes authentication listener, processes redirect sign-in results,
+ * and re-verifies token validity when the tab regains focus.
  */
 export const initAuth = (
   onAuthSuccess?: (user: User, token: string | null) => void,
   onAuthFailure?: () => void
 ) => {
-  // Capture redirect sign-in result when returning from redirect flow in mobile Safari
   getRedirectResult(auth)
     .then((result) => {
       if (result) {
@@ -145,13 +208,34 @@ export const initAuth = (
       }
     })
     .catch((err) => {
-      // Don't warn on routine page loads without a pending redirect
       if (err?.code !== 'auth/null-user') {
         console.warn('Firebase Auth getRedirectResult notice:', err);
       }
     });
 
-  return onAuthStateChanged(auth, async (user: User | null) => {
+  const handleVisibilityTokenCheck = async () => {
+    if (typeof document === 'undefined' || document.visibilityState !== 'visible') return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    const current = auth.currentUser;
+    if (!current || isSigningIn) return;
+    try {
+      await current.getIdToken(true);
+    } catch (err: any) {
+      const code = String(err?.code || '');
+      if (REVOKED_AUTH_CODES.has(code)) {
+        storeToken(null);
+        await firebaseSignOut(auth).catch(() => {});
+        purgePersistentFirebaseCaches({ clearSessionAuthKeys: true });
+        if (onAuthFailure) onAuthFailure();
+      }
+    }
+  };
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', handleVisibilityTokenCheck);
+  }
+
+  const unsubAuth = onAuthStateChanged(auth, async (user: User | null) => {
     if (user) {
       if (cachedAccessToken) {
         if (onAuthSuccess) onAuthSuccess(user, cachedAccessToken);
@@ -163,15 +247,23 @@ export const initAuth = (
       if (onAuthFailure) onAuthFailure();
     }
   });
+
+  return () => {
+    unsubAuth();
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', handleVisibilityTokenCheck);
+    }
+  };
 };
 
 /**
  * Standard Google sign-in for Firebase & Firestore cloud synchronization.
- * Tries popup first; if blocked by mobile Safari or iframe restrictions, smoothly falls back to redirect.
+ * Enforces browserSessionPersistence so closing the tab/browser always logs out cleanly.
  */
 export const googleSignIn = async (): Promise<{ user: User; accessToken: string | null } | null> => {
   try {
     isSigningIn = true;
+    await setPersistence(auth, browserSessionPersistence).catch(() => {});
     try {
       const result = await signInWithPopup(auth, googleProvider);
       const credential = GoogleAuthProvider.credentialFromResult(result);
@@ -198,11 +290,11 @@ export const googleSignIn = async (): Promise<{ user: User; accessToken: string 
 
 /**
  * Enhanced Google sign-in requested specifically for Google Sheets backup export.
- * Tries popup first; falls back to redirect on mobile Safari restrictions.
  */
 export const googleSignInForSheets = async (): Promise<{ user: User; accessToken: string | null } | null> => {
   try {
     isSigningIn = true;
+    await setPersistence(auth, browserSessionPersistence).catch(() => {});
     try {
       const result = await signInWithPopup(auth, sheetsGoogleProvider);
       const credential = GoogleAuthProvider.credentialFromResult(result);
@@ -229,7 +321,11 @@ export const googleSignInForSheets = async (): Promise<{ user: User; accessToken
 
 export const signOut = async (authInstance?: Auth) => {
   storeToken(null);
-  return firebaseSignOut(authInstance || auth);
+  try {
+    await firebaseSignOut(authInstance || auth);
+  } finally {
+    purgePersistentFirebaseCaches({ clearSessionAuthKeys: true });
+  }
 };
 
 export const googleSignInWithToken = googleSignIn;

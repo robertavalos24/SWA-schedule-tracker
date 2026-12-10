@@ -69,92 +69,91 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
 
   return (
     <>
-      {/* Floating Mobile Bottom Nav Bar (Pill Design) */}
-      <div className="fixed bottom-[max(0.75rem,calc(env(safe-area-inset-bottom)+0.25rem))] left-3 right-3 sm:left-6 sm:right-6 z-40 md:hidden pointer-events-none">
-        <nav 
-          className="pointer-events-auto max-w-md mx-auto bg-[var(--card-bg)]/90 backdrop-blur-xl border border-[var(--border-color)]/80 rounded-3xl px-3 py-2 shadow-2xl shadow-slate-900/10 transition-all"
-          aria-label="Mobile Navigation"
-        >
-          <div className="flex items-center justify-around">
-            {/* Calendar / View Switcher */}
+      {/* Docked Solid Mobile Bottom Navigation Bar (extends behind iOS Home Indicator) */}
+      <nav
+        data-testid="mobile-bottom-nav"
+        className="fixed bottom-0 left-0 right-0 z-40 md:hidden bg-[var(--card-bg)] border-t border-[var(--border-color)] shadow-[0_-4px_20px_rgba(15,23,42,0.08)] pb-[env(safe-area-inset-bottom)] transition-colors"
+        aria-label="Mobile Navigation"
+      >
+        <div className="max-w-md mx-auto h-16 px-2 flex items-center justify-around">
+          {/* Calendar / View Switcher */}
+          <button
+            onClick={() => {
+              triggerHaptic();
+              onToggleCalendarView();
+            }}
+            className="min-h-[48px] flex flex-col items-center justify-center flex-1 py-1 px-1 text-[var(--text-muted)] hover:text-[var(--swa-blue)] active:scale-95 transition-all cursor-pointer whitespace-nowrap"
+          >
+            <Calendar size={18} className="stroke-[2.2px]" />
+            <span className="text-[10px] font-bold mt-1 uppercase tracking-tight leading-none">
+              {currentView === 'grid' ? 'Agenda' : 'Grid'}
+            </span>
+          </button>
+
+          {/* Today Button */}
+          <button
+            onClick={() => {
+              triggerHaptic();
+              onJumpToToday();
+            }}
+            className="min-h-[48px] flex flex-col items-center justify-center flex-1 py-1 px-1 text-[var(--text-muted)] hover:text-[var(--swa-blue)] active:scale-95 transition-all cursor-pointer whitespace-nowrap"
+          >
+            <CalendarCheck size={18} className="stroke-[2.2px]" />
+            <span className="text-[10px] font-bold mt-1 uppercase tracking-tight leading-none">Today</span>
+          </button>
+
+          {/* Center Quick-Log Button */}
+          <div className="flex-1 flex justify-center">
             <button
               onClick={() => {
                 triggerHaptic();
-                onToggleCalendarView();
+                onOpenQuickLog();
               }}
-              className="flex flex-col items-center justify-center flex-1 py-1 px-1 text-[var(--text-muted)] hover:text-[var(--swa-blue)] active:scale-95 transition-all cursor-pointer"
+              className="w-11 h-11 rounded-full bg-gradient-to-tr from-[var(--swa-blue)] via-[#1e4fc2] to-[var(--swa-orange)] text-white flex items-center justify-center shadow-md shadow-[var(--swa-blue)]/30 active:scale-90 hover:scale-105 transition-all cursor-pointer"
+              aria-label="Quick Log Shift"
+              title="Quick Log Shift"
             >
-              <Calendar size={18} className="stroke-[2.2px]" />
-              <span className="text-[10px] font-bold mt-1 uppercase tracking-tight">
-                {currentView === 'grid' ? 'Agenda' : 'Grid'}
-              </span>
-            </button>
-
-            {/* Today Button */}
-            <button
-              onClick={() => {
-                triggerHaptic();
-                onJumpToToday();
-              }}
-              className="flex flex-col items-center justify-center flex-1 py-1 px-1 text-[var(--text-muted)] hover:text-[var(--swa-blue)] active:scale-95 transition-all cursor-pointer"
-            >
-              <CalendarCheck size={18} className="stroke-[2.2px]" />
-              <span className="text-[10px] font-bold mt-1 uppercase tracking-tight">Today</span>
-            </button>
-
-            {/* Center Quick-Log Button - Flush inside floating pill with vibrant gradient */}
-            <div className="flex-1 flex justify-center">
-              <button
-                onClick={() => {
-                  triggerHaptic();
-                  onOpenQuickLog();
-                }}
-                className="w-11 h-11 rounded-full bg-gradient-to-tr from-[var(--swa-blue)] via-[#1e4fc2] to-[var(--swa-orange)] text-white flex items-center justify-center shadow-md shadow-[var(--swa-blue)]/30 active:scale-90 hover:scale-105 transition-all cursor-pointer"
-                aria-label="Quick Log Shift"
-                title="Quick Log Shift"
-              >
-                <Plus size={22} className="stroke-[2.5px]" />
-              </button>
-            </div>
-
-            {/* Stats Button */}
-            <button
-              onClick={() => {
-                triggerHaptic();
-                setActiveSheet(activeSheet === 'stats' ? null : 'stats');
-              }}
-              className={`flex flex-col items-center justify-center flex-1 py-1 px-1 transition-all cursor-pointer active:scale-95 ${
-                activeSheet === 'stats' ? 'text-[var(--swa-blue)] font-black' : 'text-[var(--text-muted)] hover:text-[var(--swa-blue)]'
-              }`}
-            >
-              <BarChart3 size={18} className="stroke-[2.2px]" />
-              <span className="text-[10px] font-bold mt-1 uppercase tracking-tight">Stats</span>
-            </button>
-
-            {/* Menu / Settings Button */}
-            <button
-              onClick={() => {
-                triggerHaptic();
-                setActiveSheet(activeSheet === 'menu' ? null : 'menu');
-              }}
-              className={`flex flex-col items-center justify-center flex-1 py-1 px-1 transition-all cursor-pointer active:scale-95 ${
-                activeSheet === 'menu' ? 'text-[var(--swa-blue)] font-black' : 'text-[var(--text-muted)] hover:text-[var(--swa-blue)]'
-              }`}
-            >
-              <Menu size={18} className="stroke-[2.2px]" />
-              <span className="text-[10px] font-bold mt-1 uppercase tracking-tight">Menu</span>
+              <Plus size={22} className="stroke-[2.5px]" />
             </button>
           </div>
-        </nav>
-      </div>
+
+          {/* Stats Button */}
+          <button
+            onClick={() => {
+              triggerHaptic();
+              setActiveSheet(activeSheet === 'stats' ? null : 'stats');
+            }}
+            className={`min-h-[48px] flex flex-col items-center justify-center flex-1 py-1 px-1 transition-all cursor-pointer active:scale-95 whitespace-nowrap ${
+              activeSheet === 'stats' ? 'text-[var(--swa-blue)] font-black' : 'text-[var(--text-muted)] hover:text-[var(--swa-blue)]'
+            }`}
+          >
+            <BarChart3 size={18} className="stroke-[2.2px]" />
+            <span className="text-[10px] font-bold mt-1 uppercase tracking-tight leading-none">Stats</span>
+          </button>
+
+          {/* Menu / Settings Button */}
+          <button
+            onClick={() => {
+              triggerHaptic();
+              setActiveSheet(activeSheet === 'menu' ? null : 'menu');
+            }}
+            className={`min-h-[48px] flex flex-col items-center justify-center flex-1 py-1 px-1 transition-all cursor-pointer active:scale-95 whitespace-nowrap ${
+              activeSheet === 'menu' ? 'text-[var(--swa-blue)] font-black' : 'text-[var(--text-muted)] hover:text-[var(--swa-blue)]'
+            }`}
+          >
+            <Menu size={18} className="stroke-[2.2px]" />
+            <span className="text-[10px] font-bold mt-1 uppercase tracking-tight leading-none">Menu</span>
+          </button>
+        </div>
+      </nav>
 
       {/* Mobile Stats Summary Bottom Sheet */}
       {activeSheet === 'stats' && (
         <div 
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-xs md:hidden animate-in fade-in"
+          className="fixed inset-0 z-[110] flex items-end justify-center bg-black/60 backdrop-blur-xs md:hidden animate-in fade-in"
           onClick={(e) => { if (e.target === e.currentTarget) setActiveSheet(null); }}
         >
-          <div className="w-full bg-[var(--card-bg)] border-t border-[var(--border-color)] rounded-t-3xl shadow-2xl p-4 pb-[max(5rem,env(safe-area-inset-bottom))] space-y-3.5 max-h-[85vh] overflow-y-auto animate-in slide-in-from-bottom-6">
+          <div className="w-full bg-[var(--card-bg)] border-t border-[var(--border-color)] rounded-t-3xl shadow-2xl p-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] space-y-3.5 max-h-[88dvh] overflow-y-auto animate-in slide-in-from-bottom-6">
             <div className="w-12 h-1.5 bg-gray-300 dark:bg-gray-700 rounded-full mx-auto -mt-1 mb-1"></div>
             
             <div className="flex items-center justify-between border-b border-[var(--border-color)] pb-2.5">
@@ -238,10 +237,10 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
       {/* Mobile Slide-Up Menu Drawer */}
       {activeSheet === 'menu' && (
         <div 
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-xs md:hidden animate-in fade-in"
+          className="fixed inset-0 z-[110] flex items-end justify-center bg-black/60 backdrop-blur-xs md:hidden animate-in fade-in"
           onClick={(e) => { if (e.target === e.currentTarget) setActiveSheet(null); }}
         >
-          <div className="w-full bg-[var(--card-bg)] border-t border-[var(--border-color)] rounded-t-3xl shadow-2xl p-4 pb-[max(5rem,env(safe-area-inset-bottom))] space-y-3.5 max-h-[85vh] overflow-y-auto animate-in slide-in-from-bottom-6">
+          <div className="w-full bg-[var(--card-bg)] border-t border-[var(--border-color)] rounded-t-3xl shadow-2xl p-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] space-y-3.5 max-h-[88dvh] overflow-y-auto animate-in slide-in-from-bottom-6">
             <div className="w-12 h-1.5 bg-gray-300 dark:bg-gray-700 rounded-full mx-auto -mt-1 mb-1"></div>
             
             <div className="flex items-center justify-between border-b border-[var(--border-color)] pb-2.5">

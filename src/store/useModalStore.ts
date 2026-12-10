@@ -38,6 +38,7 @@ export const useModalStore = create<ModalState>((set) => ({
     confirmRestore: false,
     cloudStatus: false,
     bidLineImport: false,
+    paySimulator: false,
   },
   openModal: (id) =>
     set((state) => ({
