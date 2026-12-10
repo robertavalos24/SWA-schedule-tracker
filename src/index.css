@@ -292,13 +292,6 @@
   .kbd-hint { @apply hidden sm:inline-flex bg-white/20 text-current; }
   .btn-soft .kbd-hint { @apply bg-[var(--sub-bg)]; }
 
-  /* ---------- Skyline ---------- */
-  .skyline-bg {
-    background:
-      radial-gradient(ellipse at 50% 120%, color-mix(in srgb, var(--swa-blue) 16%, transparent), transparent 65%),
-      linear-gradient(to bottom, transparent, color-mix(in srgb, var(--sub-bg) 60%, transparent));
-  }
-
   /* ---------- Data tools ---------- */
   .section-eyebrow {
     @apply mt-0 mb-2.5 text-[10px] font-extrabold uppercase tracking-[0.18em] text-[var(--text-muted)];

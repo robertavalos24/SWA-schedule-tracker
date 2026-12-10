@@ -30,7 +30,6 @@ import { PWAInstallPrompt } from './components/PWAInstallPrompt';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import { BidLineImportModal } from './components/BidLineImportModal';
 import { FlightDeck } from './components/FlightDeck';
-import { YearSkyline } from './components/YearSkyline';
 import { DataTools } from './components/DataTools';
 import { ShortcutsOverlay } from './components/ShortcutsOverlay';
 
@@ -1736,21 +1735,7 @@ export default function App() {
               viewYear={viewYear}
             />
           )}
-
-          <YearSkyline
-            logs={logs}
-            viewYear={viewYear}
-            viewMonth={viewMonth}
-            isYearView={isYearView}
-            onSelectMonth={(m) => {
-              setViewMonth(m);
-              setIsYearView(false);
-              requestAnimationFrame(() => document.getElementById('calendar-anchor')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
-            }}
-          />
         </div>
-
-        <div id="calendar-anchor" className="scroll-mt-24" />
 
         <Controls 
           viewMonth={viewMonth}

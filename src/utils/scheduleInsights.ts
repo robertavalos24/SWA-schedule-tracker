@@ -9,7 +9,6 @@ const num = (v: unknown) => {
 };
 
 export const isWorkType = (t: string) => t.startsWith('WORK') || t === 'OT' || t === 'DT' || t === 'OT-DT' || t === 'HOL-W';
-export const isOvertimeType = (t: string) => t === 'OT' || t === 'DT' || t === 'OT-DT';
 export const isLeaveType = (t: string) =>
   t === 'PTO' || t === 'HOL' || t.startsWith('FMLA') || t.startsWith('FML') || t.startsWith('MED');
 export const isAbsenceType = (t: string) =>
@@ -68,40 +67,6 @@ export const getMonthDays = (logs: LogsState, year: number, month: number): DayI
     out.push({ day: d, key, worked, leave, absence, hours });
   }
   return out;
-};
-
-export interface MonthTotals {
-  month: number;
-  work: number;
-  overtime: number;
-  leave: number;
-  absence: number;
-  daysWorked: number;
-}
-
-/** Hours per category for each month of a year, used by the 3D skyline. */
-export const getYearTotals = (logs: LogsState, year: number): MonthTotals[] => {
-  const totals: MonthTotals[] = Array.from({ length: 12 }, (_, m) => ({
-    month: m, work: 0, overtime: 0, leave: 0, absence: 0, daysWorked: 0,
-  }));
-  const prefix = `${year}-`;
-  for (const key in logs) {
-    if (!key.startsWith(prefix) || !Array.isArray(logs[key])) continue;
-    const m = parseInt(key.slice(5, 7), 10) - 1;
-    if (!(m >= 0 && m < 12)) continue;
-    const t = totals[m];
-    let workedToday = false;
-    for (const e of logs[key]) {
-      if (!e || !e.type) continue;
-      const h = num(e.hrs);
-      if (isOvertimeType(e.type)) { t.overtime += h; workedToday = true; }
-      else if (isWorkType(e.type)) { t.work += h; workedToday = true; }
-      else if (isLeaveType(e.type)) t.leave += h || 8;
-      else if (isAbsenceType(e.type)) t.absence += h || 8;
-    }
-    if (workedToday) t.daysWorked++;
-  }
-  return totals;
 };
 
 export interface UpcomingShift {
