@@ -1560,8 +1560,7 @@ export default function App() {
         updateLockedMonths(data.backup_metadata.locked_months);
       }
       
-      setImportMessage("Backup Restored!");
-      openModal('importSuccess');
+      showToast('Backup restored. Your calendar and settings are back.', 'success');
     } catch (err) { 
       setImportMessage("Error restoring backup file."); 
       openModal('importSuccess');
@@ -1776,7 +1775,6 @@ export default function App() {
               <span>{isMobileOverviewCollapsed ? 'Show balances & stats' : 'Hide balances & stats'}</span>
             </span>
             <span className="flex items-center gap-1 text-[11px] text-[var(--text-muted)] font-bold">
-              <span>{isMobileOverviewCollapsed ? 'Expand' : 'Collapse'}</span>
               {isMobileOverviewCollapsed ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
             </span>
           </button>
@@ -2035,7 +2033,7 @@ export default function App() {
               </div>
             )}
             <div className="flex gap-2.5 mt-4">
-              <button className="modal-btn bg-[var(--pay-green)] flex-1 text-white font-black" onClick={executeRestoreData}>YES, RESTORE BACKUP</button>
+              <button className="modal-btn bg-[var(--pay-green-solid)] flex-1 text-white font-black" onClick={executeRestoreData}>YES, RESTORE BACKUP</button>
               <button className="modal-btn btn-cancel flex-1 font-bold" onClick={() => { closeModal('confirmRestore'); setPendingRestoreData(null); }}>CANCEL</button>
             </div>
           </div>

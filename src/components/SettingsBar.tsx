@@ -117,7 +117,7 @@ export const SettingsBar: React.FC<SettingsBarProps> = ({
   const effectiveHourlyOnly = hourlyRate.includes('/') ? hourlyRate.split('/')[1].trim() : hourlyRate;
 
   return (
-    <div className="bg-[var(--card-bg)] rounded-2xl mb-3 shadow-xs border border-[var(--border-color)] box-border transition-colors">
+    <div className="card mb-3 box-border !overflow-visible">
       {/* Slim 1-Line Expandable Summary Bar */}
       <button
         type="button"
@@ -181,7 +181,7 @@ export const SettingsBar: React.FC<SettingsBarProps> = ({
         </div>
 
         <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--swa-blue)] whitespace-nowrap shrink-0">
-          <span className="hidden sm:inline">{isExpanded ? 'Collapse' : 'Edit Parameters'}</span>
+          <span className="hidden sm:inline">{isExpanded ? 'Done' : 'Edit pay & PTO settings'}</span>
           {isExpanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
         </span>
       </button>
@@ -192,21 +192,21 @@ export const SettingsBar: React.FC<SettingsBarProps> = ({
           {/* Primary Parameters Grid */}
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-9 gap-2.5">
             {/* Hire Date */}
-            <div className="bg-[var(--sub-bg)] p-2.5 rounded-xl border border-[var(--border-color)] flex flex-col justify-between">
+            <div className="field-tile">
               <label className="text-[11px] font-bold text-[var(--text-muted)] mb-1 flex items-center gap-1.5 whitespace-nowrap">
                 <Calendar size={12} className="text-[var(--swa-blue)] shrink-0" />
                 Hire Date
               </label>
               <input
                 type="date"
-                className="p-1.5 border border-[var(--border-color)] rounded-lg text-xs w-full box-border bg-[var(--input-bg)] text-[var(--text-main)] font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--swa-blue)]/20"
+                className="p-2 border border-[var(--border-color)] rounded-lg text-[13px] w-full box-border bg-[var(--input-bg)] text-[var(--text-main)] font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--swa-blue)]/20"
                 value={settings.hireDate}
                 onChange={(e) => updateSettings({ hireDate: e.target.value })}
               />
             </div>
 
             {/* Level */}
-            <div className="bg-[var(--sub-bg)] p-2.5 rounded-xl border border-[var(--border-color)] flex flex-col justify-between">
+            <div className="field-tile">
               <label className="text-[11px] font-bold text-[var(--text-muted)] mb-1 flex items-center gap-1.5 whitespace-nowrap">
                 <User size={12} className="text-[var(--swa-blue)] shrink-0" />
                 Level
@@ -239,21 +239,21 @@ export const SettingsBar: React.FC<SettingsBarProps> = ({
             </div>
 
             {/* PTO As Of */}
-            <div className="bg-[var(--sub-bg)] p-2.5 rounded-xl border border-[var(--border-color)] flex flex-col justify-between">
+            <div className="field-tile">
               <label className="text-[11px] font-bold text-[var(--text-muted)] mb-1 flex items-center gap-1.5 whitespace-nowrap">
                 <Calendar size={12} className="text-[var(--swa-blue)] shrink-0" />
                 PTO As Of
               </label>
               <input
                 type="date"
-                className="p-1.5 border border-[var(--border-color)] rounded-lg text-xs w-full box-border bg-[var(--input-bg)] text-[var(--text-main)] font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--swa-blue)]/20"
+                className="p-2 border border-[var(--border-color)] rounded-lg text-[13px] w-full box-border bg-[var(--input-bg)] text-[var(--text-main)] font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--swa-blue)]/20"
                 value={settings.asOfDate}
                 onChange={(e) => updateSettings({ asOfDate: e.target.value })}
               />
             </div>
 
             {/* PTO Balance */}
-            <div className="bg-[var(--sub-bg)] p-2.5 rounded-xl border border-[var(--border-color)] flex flex-col justify-between">
+            <div className="field-tile">
               <label
                 className="text-[11px] font-bold text-[var(--text-muted)] mb-1 flex items-center justify-between gap-1 cursor-pointer hover:text-[var(--swa-orange)] transition-colors whitespace-nowrap"
                 onClick={() => openModal('correction')}
@@ -272,14 +272,14 @@ export const SettingsBar: React.FC<SettingsBarProps> = ({
               <input
                 type="number"
                 step="any"
-                className="p-1.5 border border-[var(--border-color)] rounded-lg text-xs w-full box-border bg-[var(--input-bg)] text-[var(--text-main)] font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--swa-blue)]/20"
+                className="p-2 border border-[var(--border-color)] rounded-lg text-[13px] w-full box-border bg-[var(--input-bg)] text-[var(--text-main)] font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--swa-blue)]/20"
                 value={settings.startPto}
                 onChange={(e) => updateSettings({ startPto: e.target.value })}
               />
             </div>
 
             {/* Base Salary */}
-            <div className="bg-[var(--sub-bg)] p-2.5 rounded-xl border border-[var(--border-color)] flex flex-col justify-between col-span-2 sm:col-span-1">
+            <div className="field-tile col-span-2 sm:col-span-1">
               <label className="text-[11px] font-bold text-[var(--text-muted)] mb-1 flex items-center gap-1.5 whitespace-nowrap">
                 <DollarSign size={12} className="text-[var(--swa-blue)] shrink-0" />
                 Base (Jan–Feb)
@@ -287,7 +287,7 @@ export const SettingsBar: React.FC<SettingsBarProps> = ({
               <input
                 type="text"
                 placeholder="$0.00"
-                className={`p-1.5 border border-[var(--border-color)] rounded-lg text-xs w-full box-border bg-[var(--input-bg)] text-[var(--text-main)] font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--swa-blue)]/20 ${
+                className={`p-2 border border-[var(--border-color)] rounded-lg text-[13px] w-full box-border bg-[var(--input-bg)] text-[var(--text-main)] font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--swa-blue)]/20 ${
                   settings.payHistory && settings.payHistory.length > 0 ? 'opacity-70 cursor-not-allowed' : ''
                 }`}
                 value={tempBaseSalary !== undefined ? tempBaseSalary : baseSalary}
@@ -315,7 +315,7 @@ export const SettingsBar: React.FC<SettingsBarProps> = ({
             </div>
 
             {/* Hourly Rate */}
-            <div className="bg-[var(--sub-bg)] p-2.5 rounded-xl border border-[var(--border-color)] flex flex-col justify-between">
+            <div className="field-tile">
               <label className="text-[11px] font-bold text-[var(--text-muted)] mb-1 flex items-center gap-1.5 whitespace-nowrap">
                 <Clock size={12} className="text-[var(--swa-blue)] shrink-0" />
                 Hourly Rate
@@ -326,13 +326,13 @@ export const SettingsBar: React.FC<SettingsBarProps> = ({
             </div>
 
             {/* Raise % */}
-            <div className="bg-[var(--sub-bg)] p-2.5 rounded-xl border border-[var(--border-color)] flex flex-col justify-between">
+            <div className="field-tile">
               <label className="text-[11px] font-bold text-[var(--text-muted)] mb-1 flex items-center gap-1.5 whitespace-nowrap">
                 <Percent size={12} className="text-[var(--swa-blue)] shrink-0" />
                 Raise %
               </label>
               <select
-                className="p-1.5 border border-[var(--border-color)] rounded-lg text-xs w-full box-border bg-[var(--input-bg)] text-[var(--text-main)] font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--swa-blue)]/20 cursor-pointer"
+                className="p-2 border border-[var(--border-color)] rounded-lg text-[13px] w-full box-border bg-[var(--input-bg)] text-[var(--text-main)] font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--swa-blue)]/20 cursor-pointer"
                 value={settings.pctIncrease}
                 onChange={(e) => updateSettings({ pctIncrease: e.target.value })}
               >
@@ -346,7 +346,7 @@ export const SettingsBar: React.FC<SettingsBarProps> = ({
 
             {/* Current Salary (Mar-Dec) */}
             <div
-              className="bg-[var(--sub-bg)] p-2.5 rounded-xl border border-[var(--border-color)] flex flex-col justify-between col-span-2 sm:col-span-1"
+              className="field-tile col-span-2 sm:col-span-1"
               title="Input current Mar-Dec salary to auto-calculate Jan-Feb Base Salary based on Raise %"
             >
               <label className="text-[11px] font-bold text-[var(--text-muted)] mb-1 flex items-center justify-between whitespace-nowrap">
@@ -366,7 +366,7 @@ export const SettingsBar: React.FC<SettingsBarProps> = ({
               <input
                 type="text"
                 placeholder="$0.00"
-                className={`p-1.5 border border-[var(--border-color)] rounded-lg text-xs w-full box-border bg-[var(--input-bg)] text-[var(--text-main)] font-bold tabular-nums text-center focus:outline-none focus:ring-2 focus:ring-[var(--swa-blue)]/20 ${
+                className={`p-2 border border-[var(--border-color)] rounded-lg text-[13px] w-full box-border bg-[var(--input-bg)] text-[var(--text-main)] font-bold tabular-nums text-center focus:outline-none focus:ring-2 focus:ring-[var(--swa-blue)]/20 ${
                   settings.payHistory && settings.payHistory.length > 0 ? 'opacity-70 cursor-not-allowed' : ''
                 }`}
                 value={tempCalculatedSalary !== undefined ? tempCalculatedSalary : calculatedSalary}
@@ -402,7 +402,7 @@ export const SettingsBar: React.FC<SettingsBarProps> = ({
 
             {/* Latest Salary (Dec 31) */}
             {calculatedSalary !== endOfYearSalary && (
-              <div className="bg-[var(--sub-bg)] p-2.5 rounded-xl border border-[var(--border-color)] flex flex-col justify-between col-span-2 sm:col-span-1">
+              <div className="field-tile col-span-2 sm:col-span-1">
                 <label className="text-[11px] font-bold text-[var(--text-muted)] mb-1 flex items-center justify-between whitespace-nowrap">
                   <span
                     className="flex items-center gap-1.5 cursor-pointer hover:text-[var(--swa-blue)] transition-colors truncate"
@@ -417,7 +417,7 @@ export const SettingsBar: React.FC<SettingsBarProps> = ({
                 </label>
                 <input
                   type="text"
-                  className="p-1.5 border border-[var(--border-color)] rounded-lg text-xs w-full box-border bg-[var(--input-bg)] text-[var(--text-main)] font-bold tabular-nums text-center opacity-80 cursor-default"
+                  className="p-2 border border-[var(--border-color)] rounded-lg text-[13px] w-full box-border bg-[var(--input-bg)] text-[var(--text-main)] font-bold tabular-nums text-center opacity-80 cursor-default"
                   value={endOfYearSalary}
                   readOnly
                 />
@@ -523,7 +523,7 @@ export const SettingsBar: React.FC<SettingsBarProps> = ({
                 <button
                   type="button"
                   className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-150 focus:outline-none ${
-                    settings.enableTaxes === 'true' ? 'bg-[var(--pay-green)]' : 'bg-gray-300 dark:bg-zinc-700'
+                    settings.enableTaxes === 'true' ? 'bg-[var(--pay-green-solid)]' : 'bg-gray-300 dark:bg-zinc-700'
                   }`}
                   onClick={() => {
                     const newVal = settings.enableTaxes === 'true' ? 'false' : 'true';

@@ -350,7 +350,8 @@ export const Calendar: React.FC<CalendarProps> = ({
                 ev.stopPropagation();
                 removeEntry(ds, origIdx);
               }}
-              title="Delete Puck"
+              title="Delete this entry (you can Undo)"
+              aria-label="Delete this entry"
             >
               ×
             </div>
@@ -877,14 +878,14 @@ export const Calendar: React.FC<CalendarProps> = ({
             <span>Agenda List</span>
           </button>
         </div>
-        <div className="text-[11px] font-semibold text-[var(--text-muted)] hidden sm:block">Calendar Grid View</div>
+        <div className="text-[11px] font-semibold text-[var(--text-muted)] hidden sm:block">Tip: click any day to add · click a shift to edit</div>
       </div>
 
       <div className="grid grid-cols-7 bg-transparent mb-1">
         {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d, idx) => (
           <div
             key={d}
-            className="text-center font-black text-[var(--text-muted)] uppercase text-[10px] sm:text-xs py-1 tracking-wider"
+            className="text-center font-extrabold text-[var(--text-muted)] uppercase text-[10px] sm:text-[11px] py-1.5 tracking-[0.14em]"
           >
             <span className="sm:hidden">{['S', 'M', 'T', 'W', 'T', 'F', 'S'][idx]}</span>
             <span className="hidden sm:inline">{d}</span>
@@ -899,7 +900,7 @@ export const Calendar: React.FC<CalendarProps> = ({
         transition={FAST_FADE_TRANSITION}
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
-        className="grid grid-cols-7 auto-rows-[minmax(60px,auto)] sm:auto-rows-[minmax(126px,auto)] gap-[1px] bg-[var(--border-color)] rounded-2xl shadow-xs border border-[var(--border-color)] overflow-hidden"
+        className="grid grid-cols-7 auto-rows-[minmax(62px,auto)] sm:auto-rows-[minmax(126px,auto)] gap-[1px] bg-[var(--border-color)] rounded-[1.35rem] shadow-[var(--card-shadow)] border border-[var(--border-color)] overflow-hidden"
       >
         {Array.from({ length: firstDay }).map((_, idx) => (
           <div
@@ -914,16 +915,20 @@ export const Calendar: React.FC<CalendarProps> = ({
           const isToday = viewYear === today.getFullYear() && viewMonth === today.getMonth() && d === today.getDate();
           const isAnni = hireMD && ds.substring(5) === hireMD;
 
+          const cellDate = new Date(viewYear, viewMonth, d);
+          const todayMidnight = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+          const isWeekend = cellDate.getDay() === 0 || cellDate.getDay() === 6;
+          const isPast = cellDate < todayMidnight;
           let dElCls =
-            'bg-[var(--card-bg)] h-full p-1 sm:p-2 relative cursor-pointer flex flex-col items-center text-center box-border min-w-0 hover:bg-[var(--hover-bg)] transition-colors';
+            `day-cell group bg-[var(--card-bg)] h-full p-1 sm:p-2 relative cursor-pointer flex flex-col items-center text-center box-border min-w-0 hover:bg-[var(--hover-bg)] transition-colors${isWeekend ? ' is-weekend' : ''}${isPast ? ' is-past' : ''}${isToday ? ' is-today-cell' : ''}`;
 
           const fallOffs = fallOffDates[ds];
           if (fallOffs && fallOffs.length > 0) {
             dElCls += ' ring-1 ring-inset ring-[var(--swa-red)]';
           }
 
-          if (swaHolidays[ds]) dElCls += ' !bg-[var(--hol-bg)]';
-          if (isToday) dElCls += ' !bg-[var(--swa-blue)]/10 ring-2 ring-inset ring-[var(--swa-blue)] z-10';
+          if (swaHolidays[ds]) dElCls += ' !bg-[var(--hol-bg)] is-holiday';
+          if (isToday) dElCls += ' !bg-[var(--swa-blue)]/[0.06] ring-2 ring-inset ring-[var(--swa-blue)]/60 z-10';
           if (isAnni) dElCls += ' !bg-[var(--anni-bg)]';
 
           let valHtml = null;
@@ -948,7 +953,7 @@ export const Calendar: React.FC<CalendarProps> = ({
                         }}
                       >
                         <div
-                          className={`tag-${tCls} !w-full !max-w-none !py-0.5 !px-1 !text-[8px] font-black !rounded !m-0 truncate text-center shadow-xs`}
+                          className={`tag-${tCls} !w-full !max-w-none !py-[3px] !px-1 !text-[9px] font-extrabold !rounded-md !m-0 truncate text-center shadow-xs`}
                           style={getAdditionalTagStyle(tCls)}
                         >
                           {getBlockLabel(e, logs[ds], true, settings, logs, ds)} {e.hrs ? `${e.hrs}h` : ''}
@@ -980,16 +985,14 @@ export const Calendar: React.FC<CalendarProps> = ({
               key={d}
               id={`day-item-${ds}`}
               className={dElCls}
-              title={isCurrentMonthLocked ? 'Locked' : 'Add a block'}
+              title={isCurrentMonthLocked ? 'This month is locked' : `Add a shift, time off or note for ${cellDate.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}`}
+              aria-label={cellDate.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}
               onClick={() => {
                 if (!isCurrentMonthLocked) openModal(ds);
               }}
             >
-              {isToday ? (
-                <strong className="text-[var(--swa-blue)] text-xs sm:text-base tabular-nums">{d}</strong>
-              ) : (
-                <b className="text-[var(--text-main)] text-xs sm:text-base tabular-nums">{d}</b>
-              )}
+              <span className="day-num">{d}</span>
+              {!isCurrentMonthLocked && <span className="day-add" aria-hidden="true">+ Add</span>}
               {isAnni && <div className="anni-banner text-[6px] sm:text-[7px]">🎂 ANNIV</div>}
               {swaHolidays[ds] && <div className="sched-hol-banner text-[6px] sm:text-[7px]">{swaHolidays[ds]}</div>}
               {fallOffs && fallOffs.length > 0 && (

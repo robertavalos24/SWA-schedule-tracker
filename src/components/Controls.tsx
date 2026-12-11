@@ -1,5 +1,5 @@
 import React from 'react';
-import { Trash2, Plus, Undo2, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Calendar as CalendarIcon, CalendarDays, CalendarClock } from 'lucide-react';
+import { Lock, Unlock, Trash2, Plus, Undo2, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Calendar as CalendarIcon, CalendarDays, CalendarClock } from 'lucide-react';
 import { useModalStore } from '../store/useModalStore';
 
 interface ControlsProps {
@@ -37,7 +37,7 @@ export const Controls: React.FC<ControlsProps> = ({
 
   return (
     <div className="flex flex-col gap-2.5 mb-3">
-      <div className="flex flex-col md:flex-row items-center justify-between gap-2.5 sm:gap-3 bg-[var(--card-bg)] p-2.5 sm:p-3 rounded-2xl shadow-xs border border-[var(--border-color)]">
+      <div className="card flex flex-col md:flex-row items-center justify-between gap-2.5 sm:gap-3 p-2.5 sm:p-3 !overflow-visible">
         {/* Left Actions */}
         <div className="flex items-center justify-center sm:justify-start gap-2 flex-wrap w-full md:w-auto order-2 md:order-1">
           {!isYearView && (
@@ -45,27 +45,24 @@ export const Controls: React.FC<ControlsProps> = ({
               <button 
                 onClick={() => triggerClearMonth ? triggerClearMonth(viewYear, viewMonth) : openModal('confirmClearMonth')} 
                 disabled={isCurrentMonthLocked}
-                className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl font-bold text-xs transition-all active:scale-95 flex-1 sm:flex-initial ${isCurrentMonthLocked ? 'bg-gray-50 dark:bg-gray-800/50 text-gray-400 dark:text-gray-500 border-gray-200 dark:border-gray-700/50 cursor-not-allowed' : 'bg-[var(--swa-red)]/10 text-[var(--swa-red)] border border-[var(--swa-red)]/30 cursor-pointer hover:bg-[var(--swa-red)]/20'}`}
-                title={isCurrentMonthLocked ? "Locked" : "Clear all entries for this month"}
+                className="tb-btn tb-btn-danger"
+                title={isCurrentMonthLocked ? "This month is locked" : "Remove every entry in this month (asks first)"}
               >
                 <Trash2 size={13} />
-                <span>Clear</span>
+                <span className="sm:hidden">Clear</span><span className="hidden sm:inline">Clear month</span>
               </button>
 
               {toggleLockMonth && (
                 <button 
                   onClick={() => toggleLockMonth(viewYear, viewMonth)} 
-                  className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl font-bold text-xs transition-all cursor-pointer active:scale-95 flex-1 sm:flex-initial ${
-                    lockedMonths.includes(currentMonthKey)
-                      ? 'bg-[var(--ra-gold)]/15 text-[var(--ra-gold)] border border-[var(--ra-gold)]/40 hover:bg-[var(--ra-gold)]/25'
-                      : 'bg-[var(--text-muted)]/10 text-[var(--text-main)] border border-[var(--border-color)] hover:bg-[var(--hover-bg)]'
-                  }`}
+                  className={`tb-btn ${lockedMonths.includes(currentMonthKey) ? 'tb-btn-active' : ''}`}
+                  aria-pressed={lockedMonths.includes(currentMonthKey)}
                   title="Lock or unlock this month to prevent accidental changes"
                 >
                   {lockedMonths.includes(currentMonthKey) ? (
-                    <>🔒 <span className="hidden xs:inline">Locked</span></>
+                    <><Lock size={13} /> <span className="sm:hidden">Locked</span><span className="hidden sm:inline">Month locked</span></>
                   ) : (
-                    <>🔓 <span className="hidden xs:inline">Lock</span></>
+                    <><Unlock size={13} /> <span className="sm:hidden">Lock</span><span className="hidden sm:inline">Lock month</span></>
                   )}
                 </button>
               )}
@@ -75,8 +72,8 @@ export const Controls: React.FC<ControlsProps> = ({
           <button 
             onClick={undoLogs} 
             disabled={!canUndo || isCurrentMonthLocked}
-            className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl font-bold text-xs transition-all active:scale-95 flex-1 sm:flex-initial ${(canUndo && !isCurrentMonthLocked) ? 'bg-[var(--text-muted)]/10 text-[var(--text-main)] border border-[var(--text-muted)]/30 cursor-pointer hover:bg-[var(--text-muted)]/20' : 'bg-gray-50 dark:bg-gray-800/50 text-gray-400 dark:text-gray-500 border border-gray-200 dark:border-gray-700/50 cursor-not-allowed'}`}
-            title={isCurrentMonthLocked ? "Locked" : "Undo last action"}
+            className="tb-btn"
+            title={isCurrentMonthLocked ? "This month is locked" : canUndo ? "Undo your last change" : "Nothing to undo yet"}
           >
             <Undo2 size={13} />
             <span>Undo</span>
@@ -87,8 +84,8 @@ export const Controls: React.FC<ControlsProps> = ({
         <div className="flex items-center justify-center gap-1 sm:gap-2 bg-[var(--sub-bg)] p-1.5 sm:p-2 rounded-2xl border border-[var(--border-color)] w-full md:w-auto order-1 md:order-2">
           <button 
             onClick={() => moveYear(-1)} 
-            className="text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--hover-bg)] p-2 rounded-xl transition-colors cursor-pointer active:scale-95"
-            title="Previous Year"
+            className="tb-icon"
+            title="Previous year (↑)" aria-label="Previous year"
           >
             <ChevronsLeft size={16} />
           </button>
@@ -96,8 +93,8 @@ export const Controls: React.FC<ControlsProps> = ({
           {!isYearView && (
             <button 
               onClick={() => moveMonth(-1)} 
-              className="text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--hover-bg)] p-2 rounded-xl transition-colors cursor-pointer active:scale-95"
-              title="Previous Month"
+              className="tb-icon"
+              title="Previous month (←)" aria-label="Previous month"
             >
               <ChevronLeft size={16} />
             </button>
@@ -107,7 +104,8 @@ export const Controls: React.FC<ControlsProps> = ({
             <div className="mx-1 sm:mx-3 flex items-center justify-center px-1 sm:px-2">
               <div className="relative flex items-center">
                 <select 
-                  className="border-none bg-transparent text-base sm:text-lg font-black text-[var(--text-main)] uppercase cursor-pointer outline-none text-center tracking-wider relative z-10 pr-5 sm:pr-6 appearance-none"
+                  className="border-none bg-transparent text-base sm:text-lg font-extrabold text-[var(--text-main)] uppercase cursor-pointer outline-none text-center tracking-wide relative z-10 pr-5 sm:pr-6 appearance-none"
+                  aria-label="Choose month"
                   value={viewMonth}
                   onChange={(e) => setViewMonth(parseInt(e.target.value))}
                 >
@@ -119,7 +117,7 @@ export const Controls: React.FC<ControlsProps> = ({
                   </svg>
                 </div>
               </div>
-              <span className="text-base sm:text-lg font-black text-[var(--text-main)] ml-1 sm:ml-2 tracking-wider">{viewYear}</span>
+              <span className="text-base sm:text-lg font-extrabold text-[var(--swa-blue)] ml-1 sm:ml-2 tracking-wide tabular-nums">{viewYear}</span>
             </div>
           ) : (
             <strong className="mx-3 sm:mx-6 text-[var(--text-main)] uppercase text-base sm:text-lg font-black tracking-wider block">
@@ -130,8 +128,8 @@ export const Controls: React.FC<ControlsProps> = ({
           {!isYearView && (
             <button 
               onClick={() => moveMonth(1)} 
-              className="text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--hover-bg)] p-2 rounded-xl transition-colors cursor-pointer active:scale-95"
-              title="Next Month"
+              className="tb-icon"
+              title="Next month (→)" aria-label="Next month"
             >
               <ChevronRight size={16} />
             </button>
@@ -139,8 +137,8 @@ export const Controls: React.FC<ControlsProps> = ({
           
           <button 
             onClick={() => moveYear(1)} 
-            className="text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--hover-bg)] p-2 rounded-xl transition-colors cursor-pointer active:scale-95"
-            title="Next Year"
+            className="tb-icon"
+            title="Next year (↓)" aria-label="Next year"
           >
             <ChevronsRight size={16} />
           </button>
@@ -150,26 +148,27 @@ export const Controls: React.FC<ControlsProps> = ({
         <div className="flex items-center justify-center sm:justify-end gap-2 flex-wrap w-full md:w-auto order-3">
           <button 
             onClick={exportICS} 
-            className="flex items-center justify-center gap-1.5 bg-[var(--pay-green)]/10 text-[var(--pay-green)] border border-[var(--pay-green)]/30 px-3 py-2 rounded-xl font-bold text-xs cursor-pointer transition-all hover:bg-[var(--pay-green)]/20 active:scale-95 flex-1 sm:flex-initial"
-            title="Export to ICS (Calendar Sync)"
+            className="tb-btn"
+            title="Download an .ics file to add your shifts to Google, Apple or Outlook calendar"
           >
             <CalendarClock size={13} />
-            <span>Sync</span>
+            <span className="sm:hidden">Export</span><span className="hidden sm:inline">Add to calendar</span>
           </button>
           <button 
             onClick={jumpToToday} 
-            className="flex items-center justify-center gap-1.5 bg-[var(--swa-orange)]/10 text-[var(--swa-orange)] border border-[var(--swa-orange)]/30 px-3 py-2 rounded-xl font-bold text-xs cursor-pointer transition-all hover:bg-[var(--swa-orange)]/20 active:scale-95 flex-1 sm:flex-initial"
-            title="Jump to Today"
+            className="tb-btn"
+            title="Jump to today (T)"
           >
             <CalendarIcon size={13} />
             <span>Today</span>
           </button>
           <button 
             onClick={toggleView} 
-            className="flex items-center justify-center gap-1.5 bg-[var(--swa-blue)] text-white border border-[var(--swa-blue)]/50 px-3.5 sm:px-4 py-2 rounded-xl font-bold text-xs cursor-pointer transition-all hover:bg-[var(--swa-blue)]/90 active:scale-95 shadow-sm flex-1 sm:flex-initial"
+            className="tb-btn tb-btn-primary"
+            title={isYearView ? 'Back to the month calendar' : 'See the whole year at once'}
           >
             <CalendarDays size={13} />
-            <span>{isYearView ? "Month" : "Year"}</span>
+            <span>{isYearView ? "Month" : "Year"}<span className="hidden sm:inline"> view</span></span>
           </button>
         </div>
       </div>

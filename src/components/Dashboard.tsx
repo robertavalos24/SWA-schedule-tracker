@@ -175,7 +175,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
     <div className="flex flex-col gap-2.5 mb-3.5">
       {/* Reminders / Alerts Strip */}
       {hasReminders && (
-        <div className="bg-[var(--card-bg)] border border-[var(--border-color)] px-3.5 py-2.5 rounded-2xl flex flex-col gap-2 shadow-xs">
+        <div className="card !border-[var(--swa-orange)]/30 px-4 py-3 flex flex-col gap-2">
           <button
             type="button"
             className="w-full font-bold flex items-center justify-between text-xs text-[var(--swa-blue)] cursor-pointer select-none text-left"
@@ -183,7 +183,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
           >
             <span className="flex items-center gap-2 font-bold">
               <Bell size={14} className="text-[var(--swa-orange)] shrink-0" />
-              <span>Upcoming Reminders & Drop-Off Alerts</span>
+              <span>Reminders &amp; upcoming drop-offs</span>
             </span>
             {showReminders ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
           </button>
@@ -221,10 +221,10 @@ export const Dashboard: React.FC<DashboardProps> = ({
       )}
 
       {/* Mobile Compact Summary Ribbon */}
-      <div className="sm:hidden bg-[var(--card-bg)] border border-[var(--border-color)] rounded-2xl p-2.5 shadow-xs">
+      <div className="sm:hidden card p-3">
         <div className="grid grid-cols-4 gap-1 text-center divide-x divide-[var(--border-color)] tabular-nums">
           <div className="px-1">
-            <span className="text-[9px] font-bold text-[var(--text-muted)] block">UNPTO</span>
+            <span className="text-[9px] font-bold text-[var(--text-muted)] block">Unpaid</span>
             <span
               className={`text-xs font-bold truncate block ${
                 stats.unptoHrs > 0 ? 'text-[var(--swa-red)]' : 'text-[var(--pay-green)]'
@@ -234,7 +234,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             </span>
           </div>
           <div className="px-1">
-            <span className="text-[9px] font-bold text-[var(--text-muted)] block">Next Drop</span>
+            <span className="text-[9px] font-bold text-[var(--text-muted)] block">Next drop</span>
             <span
               className={`text-xs font-bold truncate block ${
                 attDays !== null ? 'text-[var(--swa-blue)]' : 'text-[var(--text-muted)]'
@@ -254,7 +254,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             </span>
           </div>
           <div className="px-1">
-            <span className="text-[9px] font-bold text-[var(--text-muted)] block">Avail PTO</span>
+            <span className="text-[9px] font-bold text-[var(--text-muted)] block">PTO left</span>
             <span className="text-xs font-bold text-[var(--swa-blue)] truncate block">
               {formatPto(stats.ptoEnd || 0)}h
             </span>
@@ -265,14 +265,14 @@ export const Dashboard: React.FC<DashboardProps> = ({
           onClick={toggleMobileCards}
           className="mt-2 w-full py-1 rounded-xl bg-[var(--sub-bg)] text-[10px] font-bold text-[var(--text-muted)] hover:text-[var(--text-main)] flex items-center justify-center gap-1 transition-colors cursor-pointer"
         >
-          <span>{isMobileCardsExpanded ? 'Collapse Detailed Cards' : 'Expand All Stat Cards'}</span>
+          <span>{isMobileCardsExpanded ? 'Hide detail cards' : 'Show detail cards'}</span>
           {isMobileCardsExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
         </button>
       </div>
 
       {/* Streamlined 4-Card Bento KPI Row */}
       <div
-        className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 ${
+        className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 ${
           isMobileCardsExpanded ? 'grid' : 'hidden sm:grid'
         }`}
       >
@@ -285,26 +285,25 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 onDragStart={(e) => e.dataTransfer.setData('cardId', cardId)}
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={(e) => handleCardDrop(e, cardId)}
-                className={`bg-[var(--card-bg)] border border-[var(--border-color)] p-3.5 rounded-2xl flex flex-col justify-between box-border h-full transition-colors ${
-                  isLocked ? 'cursor-default' : 'cursor-grab hover:border-[var(--swa-blue)]/40 active:cursor-grabbing'
-                }`}
+                className="stat-card stat-card--timeoff"
+                title={isLocked ? undefined : 'Drag to rearrange cards'}
               >
                 <div>
-                  <div className="flex items-center justify-between gap-2 mb-2.5">
-                    <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--text-muted)]">
-                      <Calendar size={13} className="text-[var(--swa-blue)] shrink-0" />
+                  <div className="flex items-center justify-between gap-2 mb-3.5">
+                    <div className="stat-card-title">
+                      <Calendar size={15} />
                       <span>Time Off Balances</span>
                     </div>
-                    <span className="text-[11px] font-medium text-[var(--text-muted)] tabular-nums">
+                    <span className="stat-meta">
                       Start {formatPto(stats.ptoStart)}h
                     </span>
                   </div>
 
                   <div className="grid grid-cols-2 gap-3 py-1 tabular-nums">
                     <div>
-                      <div className="text-[11px] font-medium text-[var(--text-muted)]">Projected PTO</div>
+                      <div className="stat-label" title="PTO hours you will have at the end of this month, after accruals and any PTO you have scheduled.">Projected PTO</div>
                       <div
-                        className={`text-xl font-black tracking-tight ${
+                        className={`stat-value ${
                           stats.ptoEnd < 0 ? 'text-[var(--swa-red)]' : 'text-[var(--text-main)]'
                         }`}
                       >
@@ -313,9 +312,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
                       </div>
                     </div>
                     <div className="border-l border-[var(--border-color)] pl-3">
-                      <div className="text-[11px] font-medium text-[var(--text-muted)]">Projected HOL</div>
+                      <div className="stat-label" title="Floating holiday days left at the end of this month.">Projected HOL</div>
                       <div
-                        className={`text-xl font-black tracking-tight ${
+                        className={`stat-value ${
                           stats.holEnd < 0 ? 'text-[var(--swa-red)]' : 'text-[var(--text-main)]'
                         }`}
                       >
@@ -336,26 +335,26 @@ export const Dashboard: React.FC<DashboardProps> = ({
                   )}
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 mt-3 pt-2.5 border-t border-[var(--border-color)]">
+                <div className="grid grid-cols-2 gap-2 mt-4">
                   <button
                     type="button"
-                    className="bg-[var(--sub-bg)] hover:bg-[var(--hover-bg)] py-1.5 px-2.5 rounded-lg text-[11px] font-semibold text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors cursor-pointer whitespace-nowrap"
+                    className="card-btn"
                     onClick={(e) => {
                       e.stopPropagation();
                       setIsPtoExpanded(!isPtoExpanded);
                     }}
                   >
-                    {isPtoExpanded ? 'Hide Accrual' : 'Accrual Rate'}
+                    {isPtoExpanded ? 'Hide accrual' : 'Accrual rate'}
                   </button>
                   <button
                     type="button"
-                    className="bg-[var(--swa-blue)]/10 hover:bg-[var(--swa-blue)]/20 py-1.5 px-2.5 rounded-lg text-[11px] font-bold text-[var(--swa-blue)] transition-colors cursor-pointer whitespace-nowrap"
+                    className="card-btn card-btn-primary"
                     onClick={(e) => {
                       e.stopPropagation();
                       openModal('timeoffDetails');
                     }}
                   >
-                    View Details
+                    View details
                   </button>
                 </div>
               </div>
@@ -370,17 +369,16 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 onDragStart={(e) => e.dataTransfer.setData('cardId', cardId)}
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={(e) => handleCardDrop(e, cardId)}
-                className={`bg-[var(--card-bg)] border border-[var(--border-color)] p-3.5 rounded-2xl flex flex-col justify-between box-border h-full transition-colors ${
-                  stats.tMet > 0 ? `alert-lvl-${stats.tMet}` : ''
-                } ${isLocked ? 'cursor-default' : 'cursor-grab hover:border-[var(--swa-blue)]/40 active:cursor-grabbing'}`}
+                className={`stat-card stat-card--att ${stats.tMet > 0 ? `alert-lvl-${stats.tMet}` : ''}`}
+                title={isLocked ? undefined : 'Drag to rearrange cards'}
               >
                 <div>
-                  <div className="flex items-center justify-between gap-2 mb-2.5">
-                    <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--text-muted)]">
-                      <ShieldCheck size={13} style={{ color: stats.attColor || 'var(--swa-blue)' }} className="shrink-0" />
+                  <div className="flex items-center justify-between gap-2 mb-3.5">
+                    <div className="stat-card-title">
+                      <ShieldCheck size={15} />
                       <span>Status Levels</span>
                     </div>
-                    <span className="text-[11px] font-medium text-[var(--text-muted)] tabular-nums">
+                    <span className="stat-meta">
                       {isYearView
                         ? stats.isAsOfToday
                           ? `As of ${stats.todayStr}`
@@ -391,14 +389,14 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
                   <div className="grid grid-cols-2 gap-3 py-1">
                     <div>
-                      <div className="text-[11px] font-medium text-[var(--text-muted)]">Attendance</div>
-                      <div className="text-xl font-black tracking-tight" style={{ color: stats.attColor }}>
+                      <div className="stat-label" title="Your attendance status from absences, tardies and no-shows in the rolling 12 months.">Attendance</div>
+                      <div className="stat-value" style={{ color: stats.attColor }}>
                         {stats.attLetter}
                       </div>
                     </div>
                     <div className="border-l border-[var(--border-color)] pl-3">
-                      <div className="text-[11px] font-medium text-[var(--text-muted)]">Performance</div>
-                      <div className="text-xl font-black tracking-tight" style={{ color: stats.manualColor }}>
+                      <div className="stat-label" title="Status from performance letters you have entered.">Performance</div>
+                      <div className="stat-value" style={{ color: stats.manualColor }}>
                         {stats.manualLetter}
                       </div>
                     </div>
@@ -419,21 +417,21 @@ export const Dashboard: React.FC<DashboardProps> = ({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 mt-3 pt-2.5 border-t border-[var(--border-color)]">
+                <div className="grid grid-cols-2 gap-2 mt-4">
                   <button
                     type="button"
-                    className="bg-[var(--swa-blue)]/10 hover:bg-[var(--swa-blue)]/20 py-1.5 px-2.5 rounded-lg text-[11px] font-bold text-[var(--swa-blue)] transition-colors cursor-pointer whitespace-nowrap"
+                    className="card-btn card-btn-primary"
                     onClick={(e) => {
                       e.stopPropagation();
                       openModal('attendanceDetails');
                     }}
                   >
-                    View Details
+                    View details
                   </button>
                   <button
                     type="button"
                     disabled={isLocked}
-                    className="bg-[var(--sub-bg)] disabled:opacity-50 disabled:cursor-not-allowed hover:bg-[var(--hover-bg)] py-1.5 px-2.5 rounded-lg text-[11px] font-semibold text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors cursor-pointer whitespace-nowrap"
+                    className="card-btn"
                     onClick={(e) => {
                       e.stopPropagation();
                       openModal('override');
@@ -454,47 +452,46 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 onDragStart={(e) => e.dataTransfer.setData('cardId', cardId)}
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={(e) => handleCardDrop(e, cardId)}
-                className={`bg-[var(--card-bg)] border border-[var(--border-color)] p-3.5 rounded-2xl flex flex-col justify-between box-border h-full transition-colors ${
-                  isLocked ? 'cursor-default' : 'cursor-grab hover:border-[var(--swa-blue)]/40 active:cursor-grabbing'
-                }`}
+                className="stat-card stat-card--mid"
+                title={isLocked ? undefined : 'Drag to rearrange cards'}
               >
                 <div>
-                  <div className="flex items-center justify-between gap-2 mb-2.5">
-                    <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--text-muted)]">
-                      <Moon size={13} className="text-[var(--sh-mid)] dark:text-purple-300 shrink-0" />
+                  <div className="flex items-center justify-between gap-2 mb-3.5">
+                    <div className="stat-card-title">
+                      <Moon size={15} />
                       <span>Midnight Shifts</span>
                     </div>
-                    <span className="text-[11px] font-medium text-[var(--text-muted)] tabular-nums">
+                    <span className="stat-meta">
                       YTD ${stats.midYearAmt.toFixed(2)}
                     </span>
                   </div>
 
                   <div className="grid grid-cols-2 gap-3 py-1 tabular-nums">
                     <div>
-                      <div className="text-[11px] font-medium text-[var(--text-muted)]">Month Count</div>
-                      <div className="text-xl font-black tracking-tight text-[var(--swa-blue)]">
+                      <div className="stat-label" title="Midnight (MID) shifts worked this month.">Month Count</div>
+                      <div className="stat-value text-[var(--ra-purple)]">
                         {stats.midMonthCount}
                       </div>
                     </div>
                     <div className="border-l border-[var(--border-color)] pl-3">
-                      <div className="text-[11px] font-medium text-[var(--text-muted)]">Month Diff</div>
-                      <div className="text-xl font-black tracking-tight text-[var(--ra-gold)]">
+                      <div className="stat-label" title="Extra pay earned from midnight shift differential this month.">Month Diff</div>
+                      <div className="stat-value text-[var(--ra-gold)]">
                         ${stats.midMonthAmt.toFixed(2)}
                       </div>
                     </div>
                   </div>
                 </div>
 
-                <div className="mt-3 pt-2.5 border-t border-[var(--border-color)]">
+                <div className="mt-4">
                   <button
                     type="button"
-                    className="w-full bg-[var(--swa-blue)]/10 hover:bg-[var(--swa-blue)]/20 py-1.5 px-2.5 rounded-lg text-[11px] font-bold text-[var(--swa-blue)] transition-colors cursor-pointer whitespace-nowrap"
+                    className="card-btn card-btn-primary w-full"
                     onClick={(e) => {
                       e.stopPropagation();
                       openModal('bulkMid');
                     }}
                   >
-                    View Details
+                    View details
                   </button>
                 </div>
               </div>
@@ -509,14 +506,13 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 onDragStart={(e) => e.dataTransfer.setData('cardId', cardId)}
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={(e) => handleCardDrop(e, cardId)}
-                className={`bg-[var(--card-bg)] border border-[var(--border-color)] p-3.5 rounded-2xl flex flex-col justify-between box-border h-full transition-colors ${
-                  isLocked ? 'cursor-default' : 'cursor-grab hover:border-[var(--swa-blue)]/40 active:cursor-grabbing'
-                }`}
+                className="stat-card stat-card--pay"
+                title={isLocked ? undefined : 'Drag to rearrange cards'}
               >
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-1.5">
-                    <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--text-muted)]">
-                      <TrendingUp size={13} className="text-[var(--pay-green)] shrink-0" />
+                    <div className="stat-card-title">
+                      <TrendingUp size={15} />
                       <span>Annual Gross Pay</span>
                     </div>
                     <button
@@ -532,9 +528,10 @@ export const Dashboard: React.FC<DashboardProps> = ({
                     </button>
                   </div>
 
-                  <div className="text-xl font-black text-[var(--pay-green)] tracking-tight tabular-nums py-0.5">
+                  <div className="stat-label mb-0.5">This year (gross)</div>
+                  <div className="stat-value text-[var(--pay-green)] tabular-nums">
                     {isPayCensored
-                      ? '••••••••'
+                      ? '$ ••••••'
                       : `$${stats.yg.toLocaleString('en-US', {
                           minimumFractionDigits: 2,
                           maximumFractionDigits: 2
@@ -568,10 +565,10 @@ export const Dashboard: React.FC<DashboardProps> = ({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 mt-3 pt-2.5 border-t border-[var(--border-color)]">
+                <div className="grid grid-cols-2 gap-2 mt-4">
                   <button
                     type="button"
-                    className="bg-[var(--pay-green)]/10 hover:bg-[var(--pay-green)]/20 py-1.5 px-2.5 rounded-lg text-[11px] font-bold text-[var(--pay-green)] transition-colors cursor-pointer whitespace-nowrap"
+                    className="card-btn card-btn-primary"
                     onClick={(e) => {
                       e.stopPropagation();
                       if (isPayCensored) {
@@ -581,11 +578,11 @@ export const Dashboard: React.FC<DashboardProps> = ({
                       }
                     }}
                   >
-                    {isPayCensored ? 'Reveal Pay' : 'Breakdown'}
+                    {isPayCensored ? 'Show pay' : 'Breakdown'}
                   </button>
                   <button
                     type="button"
-                    className="bg-[var(--swa-blue)]/10 hover:bg-[var(--swa-blue)]/20 py-1.5 px-2.5 rounded-lg text-[11px] font-bold text-[var(--swa-blue)] transition-colors cursor-pointer whitespace-nowrap"
+                    className="card-btn"
                     onClick={(e) => {
                       e.stopPropagation();
                       if (onOpenSimulator) {

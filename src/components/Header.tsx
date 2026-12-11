@@ -216,7 +216,7 @@ export const Header: React.FC<HeaderProps> = ({
             <div className="flex items-center gap-1.5 text-[10px] text-white/70 font-medium leading-tight whitespace-nowrap">
               <span className="hidden lg:inline">SWA Schedule & Pay</span>
               <span className="hidden lg:inline opacity-50" aria-hidden="true">·</span>
-              <span className="font-mono tracking-tight tabular-nums" data-testid="build-id">
+              <span className="hidden sm:inline font-mono tracking-tight tabular-nums opacity-70" data-testid="build-id">
                 Build {BUILD_ID}
               </span>
             </div>

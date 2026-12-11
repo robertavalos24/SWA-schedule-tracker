@@ -895,28 +895,36 @@ export const Modals: React.FC<ModalsProps> = (props) => {
             >
               <X className="w-5 h-5" />
             </button>
-            <h3 className="text-center text-[var(--swa-blue)] mt-0 pr-6">SELECT A BLOCK - {mName.toUpperCase()} {dayNum}, {yNum}</h3>
+            <div className="pr-8 mb-3">
+              <p className="m-0 text-[10px] font-extrabold uppercase tracking-[0.16em] text-[var(--text-muted)]">Add an entry</p>
+              <h3 className="m-0 text-lg text-[var(--text-main)]">{mName} {dayNum}, {yNum}</h3>
+            </div>
             <div className="mb-2.5 border-t border-[var(--border-color)] pt-2.5">
               {renderCurrentEntries()}
             </div>
             
             <div>
               {subView === 'MAIN' && (
-                <div className="flex flex-col gap-1.5">
-                  <button className="modal-btn bg-[var(--sh-oth)] m-0" onClick={() => setSubView('WORK')}>WORK SHIFT...</button>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <div className="flex flex-col gap-1.5">
-                      <button className="modal-btn bg-[var(--ra-gold)] m-0" onClick={() => setSubView('OT')}>OVERTIME...</button>
-                      <button className="modal-btn bg-[var(--ra-purple)] m-0" onClick={() => executeSave('HOL')}>HOLIDAY</button>
-                      <button className="modal-btn bg-[var(--ra-purple)] m-0" onClick={() => setSubView('PTO')}>PTO...</button>
-                    </div>
-                    <div className="flex flex-col gap-1.5">
-                      <button className="modal-btn bg-[var(--swa-red)] m-0" onClick={() => setSubView('WOP')}>WOP...</button>
-                      <button className="modal-btn bg-[var(--ra-teal)] m-0" onClick={() => setSubView('FMLA')}>FMLA...</button>
-                      <button className="modal-btn bg-[var(--swa-red)] m-0" onClick={() => setSubView('UNSCHED')}>UNSCHEDULED...</button>
-                    </div>
-                  </div>
-                  <button className="modal-btn bg-[var(--swa-yellow)] text-[#1A1A1B] border border-[var(--swa-orange)] border-dashed m-0" onClick={() => setSubView('PERSONAL-NOTE')}>+ ADD PERSONAL NOTE</button>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {([
+                    { t: 'Work shift', d: 'AM, PM, MID or another shift', c: 'var(--sh-am)', go: () => setSubView('WORK') },
+                    { t: 'Overtime', d: 'Extra hours at OT or double time', c: 'var(--ra-gold)', go: () => setSubView('OT') },
+                    { t: 'PTO', d: 'Vacation or paid time off', c: 'var(--ra-purple)', go: () => setSubView('PTO') },
+                    { t: 'Holiday', d: 'Paid company holiday (8h)', c: 'var(--ra-purple)', go: () => executeSave('HOL') },
+                    { t: 'Day off / trade', d: 'RDO, traded off or without pay (WOP)', c: 'var(--sh-oth)', go: () => setSubView('WOP') },
+                    { t: 'FMLA / medical', d: 'Protected family or medical leave', c: 'var(--ra-teal)', go: () => setSubView('FMLA') },
+                    { t: 'Unscheduled absence', d: 'Call-out, tardy or no-show', c: 'var(--swa-red)', go: () => setSubView('UNSCHED') },
+                    { t: 'Personal note', d: "A reminder; doesn't affect pay", c: 'var(--swa-yellow)', go: () => setSubView('PERSONAL-NOTE') },
+                  ] as const).map(o => (
+                    <button key={o.t} type="button" className="entry-option" style={{ ['--tone' as any]: o.c }} onClick={o.go}>
+                      <span className="entry-option-dot" aria-hidden="true" />
+                      <span className="min-w-0 text-left">
+                        <span className="block text-[13px] font-extrabold text-[var(--text-main)]">{o.t}</span>
+                        <span className="block text-[11px] font-semibold text-[var(--text-muted)] leading-snug">{o.d}</span>
+                      </span>
+                      <ChevronRight size={15} className="ml-auto shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+                    </button>
+                  ))}
                 </div>
               )}
 
@@ -1384,7 +1392,7 @@ export const Modals: React.FC<ModalsProps> = (props) => {
               {/* Gross Pay Card - Full Width */}
               <div className="bg-[var(--hover-bg)] border border-[var(--border-color)] rounded-2xl p-4 flex items-center justify-between shadow-sm">
                 <div className="flex items-center gap-4">
-                  <div className="bg-[var(--pay-green)] p-2.5 rounded-xl text-white shadow-md">
+                  <div className="bg-[var(--pay-green-solid)] p-2.5 rounded-xl text-white shadow-md">
                     <DollarSign className="w-7 h-7" />
                   </div>
                   <div>
@@ -1826,7 +1834,7 @@ export const Modals: React.FC<ModalsProps> = (props) => {
             </div>
 
             <button className="modal-btn bg-[var(--swa-blue)]" onClick={handleSaveEditBlock}>SAVE CHANGES</button>
-            <button className="modal-btn bg-[var(--pay-green)]" onClick={() => {
+            <button className="modal-btn bg-[var(--pay-green-solid)]" onClick={() => {
               if (editDate && logs[editDate] && editIndex !== null) {
                 duplicateEntryToNextDay(editDate, editIndex);
               }
@@ -2545,7 +2553,7 @@ export const Modals: React.FC<ModalsProps> = (props) => {
             </div>
 
             <div className="flex gap-2 mt-4">
-              <button className="modal-btn bg-[var(--pay-green)] flex-1 m-0" onClick={handleAddBulkShifts}>ADD SHIFTS</button>
+              <button className="modal-btn bg-[var(--pay-green-solid)] flex-1 m-0" onClick={handleAddBulkShifts}>ADD SHIFTS</button>
               <button className="modal-btn btn-cancel flex-1 m-0" onClick={() => closeModal('bulkAdd')}>CANCEL</button>
             </div>
           </div>
