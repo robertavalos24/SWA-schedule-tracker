@@ -1376,16 +1376,18 @@ export const Modals: React.FC<ModalsProps> = (props) => {
           <div className="modal-box max-w-[500px] p-0 overflow-hidden rounded-2xl relative">
             <button 
               onClick={() => closeModal('ytdSummary')}
-              className="absolute top-4 right-4 text-white/80 hover:text-white transition-colors p-1.5 rounded-full hover:bg-white/10 cursor-pointer z-50 flex items-center justify-center"
+              className="absolute top-4 right-4 text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors p-1.5 rounded-full hover:bg-[var(--hover-bg)] cursor-pointer z-50 flex items-center justify-center"
               aria-label="Close"
             >
               <X className="w-5 h-5" />
             </button>
-            <div className="bg-[var(--swa-blue)] p-6 text-white">
-              <h3 className="text-center m-0 text-xl font-bold flex items-center justify-center gap-3">
-                <Calendar className="w-7 h-7" />
-                Year-to-Date Summary: {viewYear}
-              </h3>
+            <div className="modal-hero" style={{ ['--accent' as any]: 'var(--pay-green)' }}>
+              <span className="modal-hero-icon"><Calendar className="w-6 h-6" /></span>
+              <div className="min-w-0">
+                <p className="modal-hero-eyebrow">Pay</p>
+                <h3 className="modal-hero-title">Year-to-Date Summary: {viewYear}</h3>
+                <p className="modal-hero-sub">Everything you have earned so far this year, before and after deductions.</p>
+              </div>
             </div>
             
             <div className="p-5 bg-[var(--card-bg)] space-y-4">
@@ -2180,24 +2182,25 @@ export const Modals: React.FC<ModalsProps> = (props) => {
           <div className="modal-box max-w-[400px] p-0 overflow-hidden rounded-2xl relative">
             <button 
               onClick={() => closeModal('override')}
-              className="absolute top-4 right-4 text-white/80 hover:text-white transition-colors p-1.5 rounded-full hover:bg-white/10 cursor-pointer z-50 flex items-center justify-center"
+              className="absolute top-4 right-4 text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors p-1.5 rounded-full hover:bg-[var(--hover-bg)] cursor-pointer z-50 flex items-center justify-center"
               aria-label="Close"
             >
               <X className="w-5 h-5" />
             </button>
-            <div className="bg-[var(--swa-blue)] p-6 text-white">
-              <h3 className="text-center m-0 text-xl font-bold flex items-center justify-center gap-3">
-                <ShieldAlert className="w-7 h-7" />
-                Performance Letters
-              </h3>
-              <p className="text-center text-sm text-white/80 m-0 mt-2 font-medium">Manage active attendance overrides.</p>
+            <div className="modal-hero" style={{ ['--accent' as any]: 'var(--swa-orange)' }}>
+              <span className="modal-hero-icon"><ShieldAlert className="w-6 h-6" /></span>
+              <div className="min-w-0">
+                <p className="modal-hero-eyebrow">Status levels</p>
+                <h3 className="modal-hero-title">Performance Letters</h3>
+                <p className="modal-hero-sub">Add performance letters you have received so your status level stays accurate.</p>
+              </div>
             </div>
             
             <div className="p-5 bg-[var(--card-bg)] max-h-[75vh] overflow-y-auto">
               <div className="mb-6">
-                <div className="flex items-center gap-2 mb-3 pb-1 border-b border-[var(--border-color)]">
+                <div className="modal-section-head">
                   <AlertTriangle className="w-4 h-4 text-[var(--swa-red)]" />
-                  <h4 className="text-sm font-black uppercase tracking-widest text-[var(--swa-red)] m-0">Active Letters</h4>
+                  <h4 className="modal-section-title">Active Letters</h4>
                 </div>
                 {(() => {
                   let pLetters: any[] = [];
@@ -2247,9 +2250,9 @@ export const Modals: React.FC<ModalsProps> = (props) => {
               </div>
 
               <div>
-                <div className="flex items-center gap-2 mb-3 pb-1 border-b border-[var(--border-color)]">
+                <div className="modal-section-head">
                   <PlusCircle className="w-4 h-4 text-[var(--swa-blue)]" />
-                  <h4 className="text-sm font-black uppercase tracking-widest text-[var(--swa-blue)] m-0">Add New Letter</h4>
+                  <h4 className="modal-section-title">Add New Letter</h4>
                 </div>
                 
                 <div className="bg-[var(--sub-bg)] border border-[var(--border-color)] rounded-xl p-4">
@@ -2566,17 +2569,18 @@ export const Modals: React.FC<ModalsProps> = (props) => {
           <div className="modal-box max-w-[600px] p-0 overflow-hidden rounded-2xl relative">
             <button 
               onClick={() => closeModal('bulkMid')}
-              className="absolute top-4 right-4 text-white/80 hover:text-white transition-colors p-1.5 rounded-full hover:bg-white/10 cursor-pointer z-50 flex items-center justify-center"
+              className="absolute top-4 right-4 text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors p-1.5 rounded-full hover:bg-[var(--hover-bg)] cursor-pointer z-50 flex items-center justify-center"
               aria-label="Close"
             >
               <X className="w-5 h-5" />
             </button>
-            <div className="bg-[var(--swa-blue)] p-6 text-white">
-              <h3 className="text-center m-0 text-xl font-bold flex items-center justify-center gap-3">
-                <Moon className="w-7 h-7" />
-                Midnight Scheduler
-              </h3>
-              <p className="text-center text-sm text-white/80 m-0 mt-2 font-medium">Ensure proper Midnight Shift Diff payout overrides.</p>
+            <div className="modal-hero" style={{ ['--accent' as any]: 'var(--ra-purple)' }}>
+              <span className="modal-hero-icon"><Moon className="w-6 h-6" /></span>
+              <div className="min-w-0">
+                <p className="modal-hero-eyebrow">Midnight shifts</p>
+                <h3 className="modal-hero-title">Midnight Scheduler</h3>
+                <p className="modal-hero-sub">Midnight shifts counted each month. Pick a number to override it if your pay stub differs.</p>
+              </div>
             </div>
             
             <div className="p-5 bg-[var(--card-bg)] max-h-[75vh] overflow-y-auto">
@@ -2621,7 +2625,7 @@ export const Modals: React.FC<ModalsProps> = (props) => {
               <div className="mt-6 border-t border-[var(--border-color)] pt-5 mb-5">
                 <div className="flex items-center gap-2 mb-3">
                   <Moon className="w-4 h-4 text-[var(--swa-blue)]" />
-                  <h4 className="text-sm font-black uppercase tracking-widest text-[var(--swa-blue)] m-0">Worked Midnights History</h4>
+                  <h4 className="modal-section-title">Worked Midnights History</h4>
                 </div>
                 {(() => {
                   const midDates: { date: string; type: string; label?: string }[] = [];
@@ -2752,16 +2756,18 @@ export const Modals: React.FC<ModalsProps> = (props) => {
           <div className="modal-box max-w-[450px] p-0 overflow-hidden rounded-2xl relative">
             <button 
               onClick={() => closeModal('attendanceDetails')}
-              className="absolute top-4 right-4 text-white/80 hover:text-white transition-colors p-1.5 rounded-full hover:bg-white/10 cursor-pointer z-50 flex items-center justify-center"
+              className="absolute top-4 right-4 text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors p-1.5 rounded-full hover:bg-[var(--hover-bg)] cursor-pointer z-50 flex items-center justify-center"
               aria-label="Close"
             >
               <X className="w-5 h-5" />
             </button>
-            <div className="bg-[var(--swa-red)] p-6 text-white">
-              <h3 className="text-center m-0 text-xl font-bold flex items-center justify-center gap-3">
-                <AlertTriangle className="w-7 h-7" />
-                Attendance History
-              </h3>
+            <div className="modal-hero" style={{ ['--accent' as any]: 'var(--pay-green)' }}>
+              <span className="modal-hero-icon"><ShieldCheck className="w-6 h-6" /></span>
+              <div className="min-w-0">
+                <p className="modal-hero-eyebrow">Status levels</p>
+                <h3 className="modal-hero-title">Attendance History</h3>
+                <p className="modal-hero-sub">Absences in the last 12 months and how close you are to each threshold.</p>
+              </div>
             </div>
             
             <div className="p-5 bg-[var(--card-bg)] space-y-6 max-h-[75vh] overflow-y-auto">
@@ -2784,7 +2790,7 @@ export const Modals: React.FC<ModalsProps> = (props) => {
 
                 return (
                   <div>
-                    <div className="flex items-center gap-2 mb-3 pb-1 border-b border-[var(--border-color)]">
+                    <div className="modal-section-head">
                       <ShieldAlert className="w-4 h-4" style={{ color: stats.manualColor }} />
                       <h4 className="text-sm font-black uppercase tracking-widest m-0" style={{ color: stats.manualColor }}>Active Performance Letters</h4>
                     </div>
@@ -2818,9 +2824,9 @@ export const Modals: React.FC<ModalsProps> = (props) => {
               })()}
 
               <div>
-                <div className="flex items-center gap-2 mb-3 pb-1 border-b border-[var(--border-color)]">
+                <div className="modal-section-head">
                   <TrendingUp className="w-4 h-4 text-[var(--swa-blue)]" />
-                  <h4 className="text-sm font-black uppercase tracking-widest text-[var(--swa-blue)] m-0">Rolling Year Totals</h4>
+                  <h4 className="modal-section-title">Rolling Year Totals</h4>
                 </div>
                 
                 {/* Single Rolling 365 Days Summary */}
@@ -2854,7 +2860,7 @@ export const Modals: React.FC<ModalsProps> = (props) => {
                 <div className="flex items-center justify-between gap-2 mb-3 pb-1 border-b border-[var(--border-color)]">
                   <div className="flex items-center gap-1.5">
                     <Clock className="w-4 h-4 text-[var(--swa-red)]" />
-                    <h4 className="text-sm font-black uppercase tracking-widest text-[var(--swa-red)] m-0">
+                    <h4 className="modal-section-title">
                       Active Rolling Infractions
                     </h4>
                   </div>
@@ -2885,9 +2891,9 @@ export const Modals: React.FC<ModalsProps> = (props) => {
               </div>
 
               <div>
-                <div className="flex items-center gap-2 mb-3 pb-1 border-b border-[var(--border-color)]">
+                <div className="modal-section-head">
                   <PlusCircle className="w-4 h-4 text-[var(--swa-blue)]" />
-                  <h4 className="text-sm font-black uppercase tracking-widest text-[var(--swa-blue)] m-0">Manual Add Infraction</h4>
+                  <h4 className="modal-section-title">Manual Add Infraction</h4>
                 </div>
                 
                 <div className="bg-[var(--sub-bg)] border border-[var(--border-color)] rounded-xl p-4 space-y-3">
@@ -2912,9 +2918,9 @@ export const Modals: React.FC<ModalsProps> = (props) => {
               </div>
 
               <div>
-                <div className="flex items-center gap-2 mb-3 pb-1 border-b border-[var(--border-color)]">
+                <div className="modal-section-head">
                   <ShieldAlert className="w-4 h-4 text-[var(--swa-blue)]" />
-                  <h4 className="text-sm font-black uppercase tracking-widest text-[var(--swa-blue)] m-0">Attendance Matrix</h4>
+                  <h4 className="modal-section-title">Attendance Matrix</h4>
                 </div>
                 <div className="bg-[var(--sub-bg)] border border-[var(--border-color)] rounded-xl overflow-hidden shadow-inner">
                   <table className="w-full text-[10px] border-collapse">
@@ -3003,24 +3009,26 @@ export const Modals: React.FC<ModalsProps> = (props) => {
             <div className="modal-box max-w-[450px] p-0 overflow-hidden rounded-2xl relative">
               <button 
                 onClick={() => closeModal('timeoffDetails')}
-                className="absolute top-4 right-4 text-white/80 hover:text-white transition-colors p-1.5 rounded-full hover:bg-white/10 cursor-pointer z-50 flex items-center justify-center"
+                className="absolute top-4 right-4 text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors p-1.5 rounded-full hover:bg-[var(--hover-bg)] cursor-pointer z-50 flex items-center justify-center"
                 aria-label="Close"
               >
                 <X className="w-5 h-5" />
               </button>
-              <div className="bg-[var(--swa-blue)] p-6 text-white">
-                <h3 className="text-center m-0 text-xl font-bold flex items-center justify-center gap-3">
-                  <Calendar className="w-7 h-7" />
-                  Time Off Balances: {viewYear}
-                </h3>
+              <div className="modal-hero" style={{ ['--accent' as any]: 'var(--swa-blue)' }}>
+                <span className="modal-hero-icon"><Calendar className="w-6 h-6" /></span>
+                <div className="min-w-0">
+                  <p className="modal-hero-eyebrow">Time off</p>
+                  <h3 className="modal-hero-title">Time Off Balances: {viewYear}</h3>
+                  <p className="modal-hero-sub">Your PTO and holiday balances, accrual rate, and what you have used.</p>
+                </div>
               </div>
               
               <div className="p-5 bg-[var(--card-bg)] space-y-6 max-h-[75vh] overflow-y-auto">
                 {/* PTO Section */}
                 <div>
-                  <div className="flex items-center gap-2 mb-3 pb-1 border-b border-[var(--border-color)]">
+                  <div className="modal-section-head">
                     <Clock className="w-4 h-4 text-[var(--swa-blue)]" />
-                    <h4 className="text-sm font-black uppercase tracking-widest text-[var(--swa-blue)] m-0">PTO Breakdown</h4>
+                    <h4 className="modal-section-title">PTO Breakdown</h4>
                   </div>
 
                   <div className="space-y-3">
@@ -3155,9 +3163,9 @@ export const Modals: React.FC<ModalsProps> = (props) => {
 
                 {/* Holiday Section */}
                 <div>
-                  <div className="flex items-center gap-2 mb-3 pb-1 border-b border-[var(--border-color)]">
+                  <div className="modal-section-head">
                     <Zap className="w-4 h-4 text-[var(--swa-blue)]" />
-                    <h4 className="text-sm font-black uppercase tracking-widest text-[var(--swa-blue)] m-0">Holiday Breakdown</h4>
+                    <h4 className="modal-section-title">Holiday Breakdown</h4>
                   </div>
 
                   <div className="space-y-3">

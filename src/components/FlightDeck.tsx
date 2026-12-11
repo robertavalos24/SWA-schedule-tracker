@@ -1,14 +1,14 @@
 import React, { lazy, useMemo } from 'react';
 import { motion } from 'motion/react';
-import { CalendarCheck2, CalendarPlus, Box, Clock3, PlaneTakeoff, Sparkles, Upload, Keyboard } from 'lucide-react';
+import { CalendarCheck2, CalendarPlus, Box, Clock3, Sparkles, Upload, Keyboard } from 'lucide-react';
 import { LogsState } from '../types';
 import {
   getMonthDays, getTodayAndNext, describeEntry, cssVar, prefersReducedMotion, isWorkType,
 } from '../utils/scheduleInsights';
 import { Safe3D, use3DPreference, useThemeTick } from './three/Safe3D';
-import type { OrbitPalette } from './three/OrbitScene';
+import type { BoardPalette } from './three/MonthBoardScene';
 
-const OrbitScene = lazy(() => import('./three/OrbitScene'));
+const MonthBoardScene = lazy(() => import('./three/MonthBoardScene'));
 
 interface FlightDeckProps {
   logs: LogsState;
@@ -24,12 +24,22 @@ interface FlightDeckProps {
 
 const greeting = (h: number) => (h < 5 ? 'Working late' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening');
 
-const OrbitFallback: React.FC = () => (
-  <div className="w-full h-full flex items-center justify-center">
-    <div className="relative w-40 h-40">
-      <div className="absolute inset-0 rounded-full bg-gradient-to-br from-[var(--swa-blue)] to-[var(--ra-purple)] opacity-80 shadow-2xl" />
-      <div className="absolute -inset-6 rounded-full border border-dashed border-[var(--text-muted)]/40 animate-[spin_30s_linear_infinite]" />
-      <PlaneTakeoff className="absolute -top-7 left-1/2 -translate-x-1/2 text-[var(--swa-yellow)]" size={22} />
+/** Flat mini calendar: used when 3D is off, loading, or unsupported. */
+const BoardFallback: React.FC<{ days: ReturnType<typeof getMonthDays>; firstWeekday: number; todayIndex: number }> = ({ days, firstWeekday, todayIndex }) => (
+  <div className="w-full h-full flex items-center justify-center p-6 pt-12 pb-14">
+    <div className="grid grid-cols-7 gap-1.5 w-full max-w-[320px]">
+      {Array.from({ length: firstWeekday }).map((_, i) => <span key={`e${i}`} />)}
+      {days.map((d, i) => {
+        const bg = i === todayIndex ? 'var(--swa-yellow)' : d.worked ? 'var(--swa-blue)' : d.leave ? 'var(--ra-purple)' : d.absence ? 'var(--swa-red)' : 'var(--border-color)';
+        return (
+          <span
+            key={d.key}
+            className="aspect-square rounded-md"
+            style={{ background: bg, opacity: todayIndex >= 0 && i < todayIndex ? 0.6 : 1 }}
+            title={`${d.day}${d.worked ? ` · ${d.hours}h worked` : ''}`}
+          />
+        );
+      })}
     </div>
   </div>
 );
@@ -50,22 +60,23 @@ export const FlightDeck: React.FC<FlightDeckProps> = ({
   const leaveDays = days.filter(d => d.leave).length;
   const monthName = new Date(viewYear, viewMonth, 1).toLocaleString(undefined, { month: 'long' });
 
-  const palette: OrbitPalette = useMemo(() => {
+  const palette: BoardPalette = useMemo(() => {
     const dark = document.body.getAttribute('data-theme') !== 'light' && !!document.body.getAttribute('data-theme');
     return {
       primary: cssVar('--swa-blue', '#243C96'),
-      accent: cssVar('--swa-red', '#FF1919'),
       gold: cssVar('--swa-yellow', '#FFBF27'),
       leave: cssVar('--ra-purple', '#800080'),
       danger: cssVar('--swa-red', '#FF1919'),
-      muted: dark ? '#64748b' : '#94a3b8',
-      globe: dark ? cssVar('--sub-bg', '#1E293B') : '#dbe4ff',
+      empty: dark ? cssVar('--hover-bg', '#1E293B') : '#e2e8f0',
+      base: dark ? cssVar('--sub-bg', '#1E293B') : '#f1f5f9',
       dark,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [themeTick]);
 
   const animate = !prefersReducedMotion();
+  const firstWeekday = new Date(viewYear, viewMonth, 1).getDay();
+  const todayIndex = isCurrentMonth ? now.getDate() - 1 : -1;
   const todayWork = todayEntries.filter(e => isWorkType(e.type));
   const nextLabel = next
     ? next.daysAway === 1
@@ -185,16 +196,17 @@ export const FlightDeck: React.FC<FlightDeckProps> = ({
         {/* Right: 3D orbit */}
         <div className="relative min-h-[220px] sm:min-h-[300px] lg:min-h-0 -mt-3 sm:mt-0">
           {show3D ? (
-            <Safe3D className="absolute inset-0" fallback={<OrbitFallback />}>
-              <OrbitScene
+            <Safe3D className="absolute inset-0" fallback={<BoardFallback days={days} firstWeekday={firstWeekday} todayIndex={todayIndex} />}>
+              <MonthBoardScene
                 days={days}
-                todayIndex={isCurrentMonth ? now.getDate() - 1 : -1}
+                firstWeekday={firstWeekday}
+                todayIndex={todayIndex}
                 palette={palette}
                 animate={animate}
               />
             </Safe3D>
           ) : (
-            <OrbitFallback />
+            <BoardFallback days={days} firstWeekday={firstWeekday} todayIndex={todayIndex} />
           )}
           <div className="absolute left-4 bottom-3 pointer-events-none flex flex-wrap gap-x-3 gap-y-1 text-[10px] font-bold text-[var(--text-muted)] bg-[var(--card-bg)]/70 backdrop-blur-md rounded-xl px-2.5 py-1.5 border border-[var(--border-color)]">
             <span className="flex items-center gap-1"><i className="legend-dot bg-[var(--swa-blue)]" />Worked</span>
@@ -204,7 +216,7 @@ export const FlightDeck: React.FC<FlightDeckProps> = ({
           </div>
           <div className="absolute top-3 left-4 right-4 flex items-center justify-between gap-2">
             <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--text-muted)] pointer-events-none truncate">
-              {monthName} {viewYear}{show3D ? ' · drag to spin' : ''}
+              {monthName} {viewYear} · taller = more hours
             </p>
             <button
               onClick={() => setShow3D(!show3D)}

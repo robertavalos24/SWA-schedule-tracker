@@ -1,3 +1,4 @@
+import { getMonthDays } from '../utils/scheduleInsights';
 import React, { useMemo, useState, useRef } from 'react';
 import { LogEntry, LogsState, FmlaCase } from '../types';
 import {
@@ -369,7 +370,7 @@ export const Calendar: React.FC<CalendarProps> = ({
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={FAST_FADE_TRANSITION}
-        className="grid grid-cols-[repeat(auto-fit,minmax(320px,1fr))] gap-6 py-2 items-stretch"
+        className="grid grid-cols-[repeat(auto-fit,minmax(320px,1fr))] gap-4 sm:gap-5 py-2 items-stretch"
       >
         {Array.from({ length: 12 }).map((_, i) => {
           const { monthStats: currentMonthStats, pay5, pay20 } = yearViewData[i];
@@ -378,29 +379,44 @@ export const Calendar: React.FC<CalendarProps> = ({
 
           let ptoUsedThisMonth = 0;
           let holUsedThisMonth = 0;
+          const monthSummary = getMonthDays(logs, viewYear, i);
+          const monthHours = monthSummary.reduce((sum, x) => sum + x.hours, 0);
+          const monthDaysWorked = monthSummary.filter((x) => x.worked).length;
+          const isCurrentMonthCard = viewYear === today.getFullYear() && i === today.getMonth();
+          const isPastMonthCard = new Date(viewYear, i + 1, 0) < new Date(today.getFullYear(), today.getMonth(), 1);
+          const monthName = new Date(viewYear, i).toLocaleString('default', { month: 'long' });
 
           return (
             <div
               key={i}
-              className="bg-[var(--card-bg)] rounded-2xl shadow-xs border border-[var(--border-color)] flex flex-col box-border h-full relative hover:z-40"
+              className={`year-month group/month flex flex-col box-border h-full relative hover:z-40${isCurrentMonthCard ? ' is-current' : ''}${isPastMonthCard ? ' is-past-month' : ''}`}
             >
-              <div className="bg-[var(--sub-bg)] flex items-center justify-between px-4 py-3 border-b border-[var(--border-color)] rounded-t-2xl shrink-0">
-                <div
-                  className="text-[var(--swa-blue)] font-black text-sm uppercase tracking-widest cursor-pointer transition-opacity hover:opacity-80"
+              <div className="year-month-head flex items-center justify-between gap-2 px-4 py-3 border-b border-[var(--border-color)] rounded-t-[1.35rem] shrink-0">
+                <button
+                  type="button"
+                  className="text-left min-w-0 cursor-pointer group/title"
                   onClick={() => {
                     setIsYearView(false);
                     setViewMonth(i);
                   }}
-                  title={`Jump to ${new Date(viewYear, i).toLocaleString('default', { month: 'long' })}`}
+                  title={`Open ${monthName}`}
                 >
-                  {new Date(viewYear, i).toLocaleString('default', { month: 'long' })}
-                </div>
+                  <span className="flex items-center gap-2">
+                    <span className="text-[15px] font-extrabold text-[var(--text-main)] tracking-tight">{monthName}</span>
+                    {isCurrentMonthCard && <span className="text-[9px] font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-[var(--swa-blue)] text-white">Now</span>}
+                    <span className="text-[11px] font-bold text-[var(--swa-blue)] opacity-0 group-hover/title:opacity-100 transition-opacity">Open →</span>
+                  </span>
+                  <span className="block text-[11px] font-semibold text-[var(--text-muted)] tabular-nums">
+                    {monthDaysWorked > 0 ? `${Number(monthHours.toFixed(1))} hrs · ${monthDaysWorked} days worked` : 'Nothing logged yet'}
+                  </span>
+                </button>
 
-                <div className="flex items-center gap-2">
+                <div className="year-month-actions flex items-center gap-1.5">
                   {toggleLockMonth && (
                     <button
                       type="button"
                       onClick={() => toggleLockMonth(viewYear, i)}
+                      aria-label={lockedMonths.includes(`${viewYear}-${String(i + 1).padStart(2, '0')}`) ? `Unlock ${monthName}` : `Lock ${monthName}`}
                       className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
                         lockedMonths.includes(`${viewYear}-${String(i + 1).padStart(2, '0')}`)
                           ? 'bg-[var(--ra-gold)]/10 border-[var(--ra-gold)]/30 text-[var(--ra-gold)] hover:bg-[var(--ra-gold)]/20'
@@ -432,9 +448,10 @@ export const Calendar: React.FC<CalendarProps> = ({
                       }`}
                       title={
                         isLocked || lockedMonths.includes(`${viewYear}-${String(i + 1).padStart(2, '0')}`)
-                          ? 'Locked'
-                          : 'Clear Month'
+                          ? 'This month is locked'
+                          : `Clear every entry in ${monthName} (asks first)`
                       }
+                      aria-label={`Clear ${monthName}`}
                     >
                       <Trash2 size={12} />
                     </button>
@@ -444,7 +461,7 @@ export const Calendar: React.FC<CalendarProps> = ({
 
               <div className="grid grid-cols-7 bg-[var(--card-bg)] border-b border-[var(--border-color)]">
                 {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d, idx) => (
-                  <div key={idx} className="text-center text-[9px] font-black py-1.5 text-[var(--text-muted)] uppercase">
+                  <div key={idx} className="text-center text-[9px] font-extrabold py-1.5 text-[var(--text-muted)] uppercase tracking-wider">
                     {d}
                   </div>
                 ))}
@@ -478,10 +495,13 @@ export const Calendar: React.FC<CalendarProps> = ({
                     </div>
                   ) : null;
 
+                  const yCellDate = new Date(viewYear, i, d);
+                  const yWeekend = yCellDate.getDay() === 0 || yCellDate.getDay() === 6;
+                  const yPast = yCellDate < new Date(today.getFullYear(), today.getMonth(), today.getDate());
                   let cellCls =
-                    'bg-[var(--card-bg)] flex flex-col cursor-pointer transition-colors items-center justify-start pb-1 box-border min-w-0 hover:bg-[var(--hover-bg)]';
-                  if (swaHolidays[ds]) cellCls += ' !bg-[var(--hol-bg)]';
-                  if (isToday) cellCls += ' !bg-[var(--swa-blue)]/10 ring-2 ring-inset ring-[var(--swa-blue)] z-10';
+                    `day-cell bg-[var(--card-bg)] flex flex-col cursor-pointer transition-colors items-center justify-start pb-1 box-border min-w-0 hover:bg-[var(--hover-bg)]${yWeekend ? ' is-weekend' : ''}${yPast ? ' is-past' : ''}${isToday ? ' is-today-cell' : ''}`;
+                  if (swaHolidays[ds]) cellCls += ' !bg-[var(--hol-bg)] is-holiday';
+                  if (isToday) cellCls += ' !bg-[var(--swa-blue)]/[0.06] z-10';
                   if (isAnni) cellCls += ' !bg-[var(--anni-bg)] ring-2 ring-inset ring-[var(--swa-yellow)] z-10';
 
                   let valHtml = null;
@@ -562,7 +582,7 @@ export const Calendar: React.FC<CalendarProps> = ({
                           return (
                             <div
                               key={e._origIdx}
-                              className={`tag-${tCls} text-[8px] font-bold px-1 py-[1px] rounded-sm leading-tight truncate max-w-full w-max shadow-xs flex items-center gap-0.5 cursor-pointer hover:brightness-110 transition-opacity`}
+                              className={`tag-${tCls} text-[8px] font-bold px-1 py-[2px] rounded-[5px] leading-tight truncate max-w-full w-max shadow-xs flex items-center gap-0.5 cursor-pointer hover:brightness-110 transition-opacity`}
                               style={getAdditionalTagStyle(tCls)}
                               onClick={(ev) => {
                                 if (isMonthLocked) return;
@@ -589,17 +609,13 @@ export const Calendar: React.FC<CalendarProps> = ({
                     <div
                       key={d}
                       className={`${cellCls} relative group hover:z-50`}
-                      title={isMonthLocked ? 'Locked' : 'Add a block'}
+                      title={isMonthLocked ? 'This month is locked' : `Add an entry for ${yCellDate.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}`}
                       onClick={() => {
                         if (!isMonthLocked) openModal(ds);
                       }}
                     >
-                      <div
-                        className={`text-[10px] py-1 w-full text-center tabular-nums ${
-                          isToday ? 'text-[var(--swa-blue)]' : 'text-[var(--text-main)]'
-                        } font-bold mb-[2px]`}
-                      >
-                        {d}
+                      <div className="py-0.5 w-full flex justify-center mb-[2px]">
+                        <span className="day-num !min-w-[1.35rem] !h-[1.35rem] !text-[10px]">{d}</span>
                       </div>
 
                       {swaHolidays[ds] && <div className="sched-hol-banner">{swaHolidays[ds]}</div>}
@@ -634,44 +650,19 @@ export const Calendar: React.FC<CalendarProps> = ({
                 })}
               </div>
 
-              <div className="p-3 bg-[var(--card-bg)] border-t border-[var(--border-color)] mt-auto shrink-0 tabular-nums">
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="bg-[var(--swa-blue)]/10 rounded-lg p-2 border border-[var(--swa-blue)]/20">
-                    <div className="text-[8px] uppercase font-black text-[var(--swa-blue)] opacity-70 mb-0.5 tracking-wider">
-                      Avail PTO <span className="opacity-60">(+{formatPto(currentMonthStats.currentTier.a)})</span>
+              <div className="p-3 border-t border-[var(--border-color)] mt-auto shrink-0 tabular-nums rounded-b-[1.35rem]">
+                <div className="grid grid-cols-4 gap-1.5">
+                  {[
+                    { k: 'PTO left', v: formatPto(currentMonthStats.ptoEnd), neg: currentMonthStats.ptoEnd < 0, tone: 'var(--swa-blue)', tip: `PTO hours at the end of ${monthName} (+${formatPto(currentMonthStats.currentTier.a)} accrued each month)` },
+                    { k: 'HOL left', v: (currentMonthStats.holEnd / 8).toFixed(0), neg: currentMonthStats.holEnd < 0, tone: 'var(--ra-gold)', tip: `Holiday days left at the end of ${monthName}` },
+                    { k: 'PTO used', v: `${formatPto(ptoUsedThisMonth)}h`, neg: false, tone: 'var(--text-muted)', tip: `PTO hours used in ${monthName}` },
+                    { k: 'HOL used', v: String(holUsedThisMonth), neg: false, tone: 'var(--text-muted)', tip: `Holidays used in ${monthName}` },
+                  ].map((t) => (
+                    <div key={t.k} className="year-stat" style={{ ['--tone' as any]: t.tone }} title={t.tip}>
+                      <div className="year-stat-label">{t.k}</div>
+                      <div className={`text-[13px] font-extrabold ${t.neg ? 'text-[var(--swa-red)]' : 'text-[var(--text-main)]'}`}>{t.v}</div>
                     </div>
-                    <div
-                      className={`text-xs font-black ${
-                        currentMonthStats.ptoEnd < 0 ? 'text-[var(--swa-red)]' : 'text-[var(--text-main)]'
-                      }`}
-                    >
-                      {formatPto(currentMonthStats.ptoEnd)}
-                    </div>
-                  </div>
-                  <div className="bg-[var(--ra-gold)]/10 rounded-lg p-2 border border-[var(--ra-gold)]/20">
-                    <div className="text-[8px] uppercase font-black text-[var(--ra-gold)] opacity-70 mb-0.5 tracking-wider">
-                      Avail HOL
-                    </div>
-                    <div
-                      className={`text-xs font-black ${
-                        currentMonthStats.holEnd < 0 ? 'text-[var(--swa-red)]' : 'text-[var(--text-main)]'
-                      }`}
-                    >
-                      {(currentMonthStats.holEnd / 8).toFixed(0)}
-                    </div>
-                  </div>
-                  <div className="bg-[var(--sub-bg)] rounded-lg p-2 border border-[var(--border-color)]">
-                    <div className="text-[8px] uppercase font-black text-[var(--text-muted)] opacity-70 mb-0.5 tracking-wider">
-                      PTO Used
-                    </div>
-                    <div className="text-xs font-black text-[var(--text-main)]">{formatPto(ptoUsedThisMonth)}h</div>
-                  </div>
-                  <div className="bg-[var(--sub-bg)] rounded-lg p-2 border border-[var(--border-color)]">
-                    <div className="text-[8px] uppercase font-black text-[var(--text-muted)] opacity-70 mb-0.5 tracking-wider">
-                      HOL Used
-                    </div>
-                    <div className="text-xs font-black text-[var(--text-main)]">{holUsedThisMonth}</div>
-                  </div>
+                  ))}
                 </div>
               </div>
             </div>

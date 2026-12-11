@@ -358,11 +358,14 @@ export const PaycheckSimulatorModal: React.FC<PaycheckSimulatorModalProps> = ({
       }}
       data-testid="paycheck-simulator-modal"
     >
-      <div className="bg-[var(--card-bg)] text-[var(--text-main)] w-full max-w-2xl rounded-t-3xl sm:rounded-2xl shadow-2xl border border-[var(--border-color)] overflow-hidden sm:my-auto flex flex-col max-h-[92dvh] transition-opacity duration-150">
+      <div className="bg-[var(--card-bg)] text-[var(--text-main)] w-full max-w-2xl rounded-t-3xl sm:rounded-3xl shadow-2xl border border-[var(--border-color)] overflow-hidden sm:my-auto flex flex-col max-h-[92dvh] transition-opacity duration-150">
         {/* Clean Top Header + Simple Paycheck Picker */}
-        <div className="px-4 sm:px-6 py-3.5 border-b border-[var(--border-color)] bg-[var(--sub-bg)] flex flex-wrap items-center justify-between gap-3">
+        <div
+          className="px-4 sm:px-6 py-4 border-b border-[var(--border-color)] flex flex-wrap items-center justify-between gap-3"
+          style={{ background: 'radial-gradient(22rem 9rem at 0% 0%, color-mix(in srgb, var(--ra-gold) 20%, transparent), transparent 70%), linear-gradient(to bottom, color-mix(in srgb, var(--ra-gold) 7%, var(--card-bg)), var(--card-bg))' }}
+        >
           <div className="min-w-0">
-            <h2 className="text-base font-bold tracking-tight text-[var(--text-main)]">
+            <h2 className="text-lg font-extrabold tracking-tight text-[var(--text-main)]">
               Simulate Overtime & Paycheck
             </h2>
             <div className="flex items-center gap-1.5 text-xs text-[var(--text-muted)] mt-0.5 flex-wrap">
