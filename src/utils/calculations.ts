@@ -26,13 +26,20 @@ export const getActiveRule = (targetDate: Date | string, settings?: any): any =>
 };
 
 
+/** Rounds a PTO amount UP to the nearest hundredth (138.6333 -> 138.64). */
+export const roundPtoUp = (num: number): number => {
+  if (!Number.isFinite(num)) return 0;
+  // Trim floating-point noise first so exact values like 133.30 don't become 133.31.
+  const cents = Number((num * 100).toFixed(6));
+  return Math.ceil(cents) / 100;
+};
+
+/** Display format for PTO balances: always two decimals, rounded up to the hundredth. */
 export const formatPto = (val: number | string): string => {
   const num = typeof val === 'string' ? parseFloat(val) : val;
   if (isNaN(num)) return "0.00";
-  const str = num.toFixed(10).replace(/0+$/, '');
-  if (str.endsWith('.')) return str + '00';
-  if (str.split('.')[1].length === 1) return str + '0';
-  return str;
+  const r = roundPtoUp(num);
+  return (Object.is(r, -0) ? 0 : r).toFixed(2);
 };
 
 export const getRawSalary = (salaryStr: string): number => {
@@ -1238,7 +1245,7 @@ export const processEntryWithBalances = (
           if (fallbackType !== 'FML-UNP') delete fallbackEntry.fmlaCase;
           finalEntries.push(fallbackEntry);
           
-          warning += (warning ? ' ' : '') + `You only had ${availablePto.toFixed(2)} hours of PTO available. The remaining ${(reqHrs - availablePto).toFixed(2)} hours have been added as ${fallbackType} and will account for attendance points.`;
+          warning += (warning ? ' ' : '') + `You only had ${formatPto(availablePto)} hours of PTO available. The remaining ${(reqHrs - availablePto).toFixed(2)} hours have been added as ${fallbackType} and will account for attendance points.`;
           availablePto = 0;
         } else {
           const fallbackEntry = { ...ent, type: fallbackType, hrs: reqHrs };

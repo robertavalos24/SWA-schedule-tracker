@@ -1398,7 +1398,7 @@ export const Modals: React.FC<ModalsProps> = (props) => {
                     <DollarSign className="w-7 h-7" />
                   </div>
                   <div>
-                    <p className="text-[10px] uppercase font-black text-[var(--pay-green)] opacity-80 m-0 tracking-wider">YTD Gross Pay</p>
+                    <p className="sub-card-label !mb-0">YTD Gross Pay</p>
                     <p className="text-3xl font-black text-[var(--text-main)] m-0 leading-tight">
                       ${stats.yg.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})}
                     </p>
@@ -1409,72 +1409,72 @@ export const Modals: React.FC<ModalsProps> = (props) => {
 
               <div className="grid grid-cols-2 gap-4">
                 {/* Overtime Card */}
-                <div className="bg-[var(--swa-yellow)]/10 border border-[var(--swa-yellow)]/30 rounded-2xl p-4 flex flex-col justify-center min-h-[100px] shadow-sm">
+                <div className="sub-card flex flex-col justify-center min-h-[96px]" style={{ ['--tone' as any]: 'var(--swa-yellow)' }}>
                   <div className="flex items-center gap-2 mb-1">
-                    <Clock className="w-4 h-4 text-[var(--swa-yellow)]" />
-                    <p className="text-[10px] uppercase font-black text-[var(--swa-yellow)] opacity-80 m-0 tracking-wider">Overtime (1.5x)</p>
+                    <Clock className="w-4 h-4" style={{ color: 'var(--tone)' }} />
+                    <p className="sub-card-label !mb-0">Overtime (1.5x)</p>
                   </div>
-                  <p className="text-2xl font-black text-[var(--text-main)] m-0">
+                  <p className="sub-card-value m-0">
                     ${stats.otYearAmt.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})}
                   </p>
                 </div>
 
                 {/* Double Time Card */}
-                <div className="bg-[var(--swa-yellow)]/10 border border-[var(--swa-yellow)]/30 rounded-2xl p-4 flex flex-col justify-center min-h-[100px] shadow-sm">
+                <div className="sub-card flex flex-col justify-center min-h-[96px]" style={{ ['--tone' as any]: 'var(--swa-yellow)' }}>
                   <div className="flex items-center gap-2 mb-1">
-                    <Zap className="w-4 h-4 text-[var(--swa-yellow)]" />
-                    <p className="text-[10px] uppercase font-black text-[var(--swa-yellow)] opacity-80 m-0 tracking-wider">Double Time (2.0x)</p>
+                    <Zap className="w-4 h-4" style={{ color: 'var(--tone)' }} />
+                    <p className="sub-card-label !mb-0">Double Time (2.0x)</p>
                   </div>
-                  <p className="text-2xl font-black text-[var(--text-main)] m-0 tabular-nums">
+                  <p className="sub-card-value m-0">
                     ${stats.dtYearAmt.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})}
                   </p>
                 </div>
 
                 {/* Surge / Incentive OT Card */}
                 {(stats.surgeYearAmt || 0) > 0 && (
-                  <div className="bg-rose-500/10 border border-rose-500/30 rounded-2xl p-4 flex flex-col justify-center min-h-[100px] shadow-sm">
+                  <div className="sub-card flex flex-col justify-center min-h-[96px]" style={{ ['--tone' as any]: 'var(--swa-red)' }}>
                     <div className="flex items-center gap-2 mb-1">
-                      <Zap className="w-4 h-4 text-[#BE123C] dark:text-rose-400" />
-                      <p className="text-[10px] uppercase font-black text-[#BE123C] dark:text-rose-400 m-0 tracking-wider">
+                      <Zap className="w-4 h-4" style={{ color: 'var(--tone)' }} />
+                      <p className="sub-card-label !mb-0">
                         Surge / Incentive OT ({stats.surgeYearHrs || 0}h)
                       </p>
                     </div>
-                    <p className="text-2xl font-black text-[var(--text-main)] m-0 tabular-nums">
+                    <p className="sub-card-value m-0">
                       ${(stats.surgeYearAmt || 0).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})}
                     </p>
                   </div>
                 )}
 
                 {/* Holiday Pay Card */}
-                <div className="bg-[var(--pay-green)]/10 border border-[var(--pay-green)]/30 rounded-2xl p-4 flex flex-col justify-center min-h-[100px] shadow-sm">
+                <div className="sub-card flex flex-col justify-center min-h-[96px]" style={{ ['--tone' as any]: 'var(--pay-green)' }}>
                   <div className="flex items-center gap-2 mb-1">
-                    <Calendar className="w-4 h-4 text-[var(--pay-green)]" />
-                    <p className="text-[10px] uppercase font-black text-[var(--pay-green)] opacity-80 m-0 tracking-wider">Holiday Pay</p>
+                    <Calendar className="w-4 h-4" style={{ color: 'var(--tone)' }} />
+                    <p className="sub-card-label !mb-0">Holiday Pay</p>
                   </div>
-                  <p className="text-2xl font-black text-[var(--text-main)] m-0">
+                  <p className="sub-card-value m-0">
                     ${stats.holYearPay.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})}
                   </p>
                 </div>
 
                 {/* Midnight Diff Card */}
-                <div className="bg-[var(--swa-blue)]/10 border border-[var(--swa-blue)]/30 rounded-2xl p-4 flex flex-col justify-center min-h-[100px] shadow-sm">
+                <div className="sub-card flex flex-col justify-center min-h-[96px]" style={{ ['--tone' as any]: 'var(--swa-blue)' }}>
                   <div className="flex items-center gap-2 mb-1">
-                    <Clock className="w-4 h-4 text-[var(--swa-blue)]" />
-                    <p className="text-[10px] uppercase font-black text-[var(--swa-blue)] opacity-80 m-0 tracking-wider">Midnight Diff</p>
+                    <Clock className="w-4 h-4" style={{ color: 'var(--tone)' }} />
+                    <p className="sub-card-label !mb-0">Midnight Diff</p>
                   </div>
-                  <p className="text-2xl font-black text-[var(--text-main)] m-0">
+                  <p className="sub-card-value m-0">
                     ${stats.midYearAmt.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})}
                   </p>
                 </div>
 
                 {/* STI Bonus Card (Conditional) */}
                 {stats.sti > 0 && (
-                  <div className="bg-[var(--pay-green)]/10 border border-[var(--pay-green)]/30 rounded-2xl p-4 flex flex-col justify-center min-h-[100px] shadow-sm">
+                  <div className="sub-card flex flex-col justify-center min-h-[96px]" style={{ ['--tone' as any]: 'var(--pay-green)' }}>
                     <div className="flex items-center gap-2 mb-1">
-                      <TrendingUp className="w-4 h-4 text-[var(--pay-green)]" />
-                      <p className="text-[10px] uppercase font-black text-[var(--pay-green)] opacity-80 m-0 tracking-wider">STI Bonus</p>
+                      <TrendingUp className="w-4 h-4" style={{ color: 'var(--tone)' }} />
+                      <p className="sub-card-label !mb-0">STI Bonus</p>
                     </div>
-                    <p className="text-2xl font-black text-[var(--text-main)] m-0">
+                    <p className="sub-card-value m-0">
                       ${stats.sti.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})}
                     </p>
                   </div>
@@ -1492,7 +1492,7 @@ export const Modals: React.FC<ModalsProps> = (props) => {
                       <ShieldAlert className="w-7 h-7" />
                     </div>
                     <div>
-                      <p className="text-[10px] uppercase font-black text-[var(--swa-red)] opacity-80 m-0 tracking-wider">YTD Lost Wages (Unpaid)</p>
+                      <p className="sub-card-label !mb-0">YTD Lost Wages (Unpaid)</p>
                       <p className="text-2xl font-black text-[var(--text-main)] m-0 leading-tight">
                         -${stats.totalYearLoss.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})}
                       </p>
@@ -3048,13 +3048,13 @@ export const Modals: React.FC<ModalsProps> = (props) => {
                     </div>
 
                     <div className="grid grid-cols-2 gap-3">
-                      <div className="bg-[var(--sub-bg)] border border-[var(--border-color)] rounded-xl p-3">
-                        <p className="text-[9px] uppercase font-black text-[var(--text-muted)] opacity-60 m-0 tracking-wider mb-1">Start Balance</p>
-                        <p className="text-lg font-black text-[var(--text-main)] m-0">{stats?.ptoStart !== undefined ? formatPto(stats.ptoStart) : '0.00'} hrs</p>
+                      <div className="sub-card">
+                        <p className="sub-card-label m-0">Start Balance</p>
+                        <p className="sub-card-value !text-lg m-0">{stats?.ptoStart !== undefined ? formatPto(stats.ptoStart) : '0.00'} hrs</p>
                       </div>
-                      <div className="bg-[var(--sub-bg)] border border-[var(--border-color)] rounded-xl p-3">
-                        <p className="text-[9px] uppercase font-black text-[var(--text-muted)] opacity-60 m-0 tracking-wider mb-1">Accrual Rate</p>
-                        <p className="text-lg font-black text-[var(--text-main)] m-0">{stats?.currentTier?.a !== undefined ? formatPto(stats.currentTier.a) : '0.00'} hrs/mo</p>
+                      <div className="sub-card">
+                        <p className="sub-card-label m-0">Accrual Rate</p>
+                        <p className="sub-card-value !text-lg m-0">{stats?.currentTier?.a !== undefined ? formatPto(stats.currentTier.a) : '0.00'} hrs/mo</p>
                       </div>
                     </div>
 
@@ -3184,13 +3184,13 @@ export const Modals: React.FC<ModalsProps> = (props) => {
                     </div>
 
                     <div className="grid grid-cols-2 gap-3">
-                      <div className="bg-[var(--sub-bg)] border border-[var(--border-color)] rounded-xl p-3">
-                        <p className="text-[9px] uppercase font-black text-[var(--text-muted)] opacity-60 m-0 tracking-wider mb-1">Start Balance</p>
-                        <p className="text-lg font-black text-[var(--text-main)] m-0">{((stats?.holStart || 0) / 8).toFixed(0)} days</p>
+                      <div className="sub-card">
+                        <p className="sub-card-label m-0">Start Balance</p>
+                        <p className="sub-card-value !text-lg m-0">{((stats?.holStart || 0) / 8).toFixed(0)} days</p>
                       </div>
-                      <div className="bg-[var(--sub-bg)] border border-[var(--border-color)] rounded-xl p-3">
-                        <p className="text-[9px] uppercase font-black text-[var(--text-muted)] opacity-60 m-0 tracking-wider mb-1">Accrual Rate</p>
-                        <p className="text-lg font-black text-[var(--text-main)] m-0">1 day / Hol</p>
+                      <div className="sub-card">
+                        <p className="sub-card-label m-0">Accrual Rate</p>
+                        <p className="sub-card-value !text-lg m-0">1 day / Hol</p>
                       </div>
                     </div>
 

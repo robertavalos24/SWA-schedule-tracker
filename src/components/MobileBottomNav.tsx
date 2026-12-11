@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { 
   Calendar, CalendarCheck, Plus, BarChart3, Menu, 
   DollarSign, Clock, ShieldCheck, Moon, X, Settings as SettingsIcon,
   Cloud, FileSpreadsheet, Download, Upload, Moon as MoonIcon, Sun as SunIcon,
-  ChevronRight, Smartphone, RefreshCw
+  ChevronRight, Smartphone, RefreshCw, List, BookOpen, LayoutGrid
 } from 'lucide-react';
 import { PWAInstallPrompt } from './PWAInstallPrompt';
 import { ThemeType, CloudSyncState } from '../types';
@@ -28,6 +28,46 @@ interface MobileBottomNavProps {
   pullFromCloud: () => void;
   onOpenModal: (name: any) => void;
 }
+
+/** Shared mobile bottom sheet: dialog semantics, Escape to close, scroll lock, focus on open. */
+const Sheet: React.FC<{ title: string; eyebrow: string; icon: React.ReactNode; accent: string; onClose: () => void; children: React.ReactNode }> = ({ title, eyebrow, icon, accent, onClose, children }) => {
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const titleId = `sheet-${eyebrow.replace(/\W+/g, '-').toLowerCase()}`;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const t = window.setTimeout(() => closeRef.current?.focus(), 50);
+    return () => { window.removeEventListener('keydown', onKey); document.body.style.overflow = prev; window.clearTimeout(t); };
+  }, [onClose]);
+  return (
+    <div
+      className="fixed inset-0 z-[1000] flex items-end justify-center bg-slate-950/55 backdrop-blur-sm md:hidden"
+      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+    >
+      <div role="dialog" aria-modal="true" aria-labelledby={titleId} className="w-full bg-[var(--card-bg)] border-t border-[var(--border-color)] rounded-t-[1.75rem] shadow-2xl max-h-[88dvh] overflow-y-auto">
+        <div className="pt-2.5"><div className="sheet-handle" aria-hidden="true" /></div>
+        <div className="modal-hero relative !pt-4" style={{ ['--accent' as any]: accent }}>
+          <span className="modal-hero-icon">{icon}</span>
+          <div className="min-w-0">
+            <p className="modal-hero-eyebrow">{eyebrow}</p>
+            <h3 id={titleId} className="modal-hero-title">{title}</h3>
+          </div>
+          <button
+            ref={closeRef}
+            onClick={onClose}
+            className="absolute top-3.5 right-3.5 w-11 h-11 flex items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--hover-bg)] active:scale-90 transition-all cursor-pointer"
+            aria-label={`Close ${title}`}
+          >
+            <X size={20} />
+          </button>
+        </div>
+        <div className="p-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] space-y-3.5">{children}</div>
+      </div>
+    </div>
+  );
+};
 
 export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   currentView,
@@ -67,347 +107,176 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
     return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
   };
 
+  const close = () => setActiveSheet(null);
+  const dropDays = stats ? getDaysUntil(stats.dropDateText) : null;
+  const navItem = (active: boolean) =>
+    `nav-item ${active ? 'is-active' : ''}`;
+
   return (
     <>
-      {/* Docked Solid Mobile Bottom Navigation Bar (extends behind iOS Home Indicator) */}
       <nav
         data-testid="mobile-bottom-nav"
-        className="fixed bottom-0 left-0 right-0 z-40 md:hidden bg-[var(--card-bg)] border-t border-[var(--border-color)] shadow-[0_-4px_20px_rgba(15,23,42,0.08)] pb-[env(safe-area-inset-bottom)] transition-colors"
-        aria-label="Mobile Navigation"
+        className="mobile-nav fixed bottom-0 left-0 right-0 z-40 md:hidden pb-[env(safe-area-inset-bottom)]"
+        aria-label="Main"
       >
-        <div className="max-w-md mx-auto h-16 px-2 flex items-center justify-around">
-          {/* Calendar / View Switcher */}
+        <div className="max-w-md mx-auto h-16 px-1.5 flex items-stretch justify-around">
           <button
-            onClick={() => {
-              triggerHaptic();
-              onToggleCalendarView();
-            }}
-            className="min-h-[48px] flex flex-col items-center justify-center flex-1 py-1 px-1 text-[var(--text-muted)] hover:text-[var(--swa-blue)] active:scale-95 transition-all cursor-pointer whitespace-nowrap"
+            onClick={() => { triggerHaptic(); onToggleCalendarView(); }}
+            className={navItem(false)}
+            aria-label={currentView === 'grid' ? 'Showing month grid. Switch to agenda list' : 'Showing agenda list. Switch to month grid'}
           >
-            <Calendar size={18} className="stroke-[2.2px]" />
-            <span className="text-[10px] font-bold mt-1 uppercase tracking-tight leading-none">
-              {currentView === 'grid' ? 'Agenda' : 'Grid'}
-            </span>
+            {currentView === 'grid' ? <LayoutGrid size={20} /> : <List size={20} />}
+            <span>{currentView === 'grid' ? 'Grid' : 'List'}</span>
           </button>
 
-          {/* Today Button */}
-          <button
-            onClick={() => {
-              triggerHaptic();
-              onJumpToToday();
-            }}
-            className="min-h-[48px] flex flex-col items-center justify-center flex-1 py-1 px-1 text-[var(--text-muted)] hover:text-[var(--swa-blue)] active:scale-95 transition-all cursor-pointer whitespace-nowrap"
-          >
-            <CalendarCheck size={18} className="stroke-[2.2px]" />
-            <span className="text-[10px] font-bold mt-1 uppercase tracking-tight leading-none">Today</span>
+          <button onClick={() => { triggerHaptic(); onJumpToToday(); }} className={navItem(false)} aria-label="Jump to today">
+            <CalendarCheck size={20} />
+            <span>Today</span>
           </button>
 
-          {/* Center Quick-Log Button */}
           <div className="flex-1 flex justify-center">
             <button
-              onClick={() => {
-                triggerHaptic();
-                onOpenQuickLog();
-              }}
-              className="w-11 h-11 rounded-full bg-gradient-to-tr from-[var(--swa-blue)] via-[#1e4fc2] to-[var(--swa-orange)] text-white flex items-center justify-center shadow-md shadow-[var(--swa-blue)]/30 active:scale-90 hover:scale-105 transition-all cursor-pointer"
-              aria-label="Quick Log Shift"
-              title="Quick Log Shift"
+              onClick={() => { triggerHaptic(); onOpenQuickLog(); }}
+              className="nav-fab"
+              aria-label="Log a shift"
+              title="Log a shift"
             >
-              <Plus size={22} className="stroke-[2.5px]" />
+              <Plus size={26} strokeWidth={2.6} />
             </button>
           </div>
 
-          {/* Stats Button */}
           <button
-            onClick={() => {
-              triggerHaptic();
-              setActiveSheet(activeSheet === 'stats' ? null : 'stats');
-            }}
-            className={`min-h-[48px] flex flex-col items-center justify-center flex-1 py-1 px-1 transition-all cursor-pointer active:scale-95 whitespace-nowrap ${
-              activeSheet === 'stats' ? 'text-[var(--swa-blue)] font-black' : 'text-[var(--text-muted)] hover:text-[var(--swa-blue)]'
-            }`}
+            onClick={() => { triggerHaptic(); setActiveSheet(activeSheet === 'stats' ? null : 'stats'); }}
+            className={navItem(activeSheet === 'stats')}
+            aria-expanded={activeSheet === 'stats'}
+            aria-haspopup="dialog"
           >
-            <BarChart3 size={18} className="stroke-[2.2px]" />
-            <span className="text-[10px] font-bold mt-1 uppercase tracking-tight leading-none">Stats</span>
+            <BarChart3 size={20} />
+            <span>Stats</span>
           </button>
 
-          {/* Menu / Settings Button */}
           <button
-            onClick={() => {
-              triggerHaptic();
-              setActiveSheet(activeSheet === 'menu' ? null : 'menu');
-            }}
-            className={`min-h-[48px] flex flex-col items-center justify-center flex-1 py-1 px-1 transition-all cursor-pointer active:scale-95 whitespace-nowrap ${
-              activeSheet === 'menu' ? 'text-[var(--swa-blue)] font-black' : 'text-[var(--text-muted)] hover:text-[var(--swa-blue)]'
-            }`}
+            onClick={() => { triggerHaptic(); setActiveSheet(activeSheet === 'menu' ? null : 'menu'); }}
+            className={navItem(activeSheet === 'menu')}
+            aria-expanded={activeSheet === 'menu'}
+            aria-haspopup="dialog"
           >
-            <Menu size={18} className="stroke-[2.2px]" />
-            <span className="text-[10px] font-bold mt-1 uppercase tracking-tight leading-none">Menu</span>
+            <Menu size={20} />
+            <span>Menu</span>
           </button>
         </div>
       </nav>
 
-      {/* Mobile Stats Summary Bottom Sheet */}
       {activeSheet === 'stats' && (
-        <div 
-          className="fixed inset-0 z-[110] flex items-end justify-center bg-black/60 backdrop-blur-xs md:hidden animate-in fade-in"
-          onClick={(e) => { if (e.target === e.currentTarget) setActiveSheet(null); }}
-        >
-          <div className="w-full bg-[var(--card-bg)] border-t border-[var(--border-color)] rounded-t-3xl shadow-2xl p-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] space-y-3.5 max-h-[88dvh] overflow-y-auto animate-in slide-in-from-bottom-6">
-            <div className="w-12 h-1.5 bg-gray-300 dark:bg-gray-700 rounded-full mx-auto -mt-1 mb-1"></div>
-            
-            <div className="flex items-center justify-between border-b border-[var(--border-color)] pb-2.5">
-              <div className="flex items-center gap-2">
-                <BarChart3 size={18} className="text-[var(--swa-blue)]" />
-                <h3 className="text-sm font-black text-[var(--text-main)] m-0">Monthly Executive Stats</h3>
+        <Sheet title="Your stats at a glance" eyebrow="This month" icon={<BarChart3 className="w-6 h-6" />} accent="var(--swa-blue)" onClose={close}>
+          {stats && (
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="sub-card" style={{ ['--tone' as any]: 'var(--swa-blue)' }}>
+                <div className="sub-card-label">PTO left</div>
+                <div className="sub-card-value">{formatPto(stats.ptoEnd || 0)}<small>h</small></div>
+                <div className="sub-card-foot">Holidays: <b>{stats.holEnd ? (stats.holEnd / 8).toFixed(0) : 0} days</b></div>
               </div>
-              <button 
-                onClick={() => setActiveSheet(null)}
-                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--hover-bg)] active:scale-90 transition-all cursor-pointer"
-                aria-label="Close"
-              >
-                <X size={20} />
-              </button>
+              <div className="sub-card" style={{ ['--tone' as any]: 'var(--pay-green)' }}>
+                <div className="sub-card-label">Attendance</div>
+                <div className="sub-card-value" style={{ color: stats.attColor || 'var(--pay-green)' }}>{stats.attLetter || 'Clean'}</div>
+                <div className="sub-card-foot">Level <b>{stats.attMet || 0}</b> of 3</div>
+              </div>
+              <div className="sub-card" style={{ ['--tone' as any]: stats.unptoHrs > 0 ? 'var(--swa-orange)' : 'var(--pay-green)' }}>
+                <div className="sub-card-label">Unpaid hours</div>
+                <div className="sub-card-value">{stats.unptoHrs !== undefined ? Number(stats.unptoHrs.toFixed(1)) : 0}<small>h</small></div>
+                <div className="sub-card-foot">UNPTO · <b>{stats.uuCount || 0}</b> unscheduled</div>
+              </div>
+              <div className="sub-card" style={{ ['--tone' as any]: 'var(--ra-purple)' }}>
+                <div className="sub-card-label">Next point drops</div>
+                <div className="sub-card-value">{dropDays !== null ? <>{dropDays}<small>days</small></> : 'None'}</div>
+                <div className="sub-card-foot">{stats.dropDateText && stats.dropDateText !== 'N/A' ? <>On <b>{stats.dropDateText}</b></> : 'No points to drop'}</div>
+              </div>
             </div>
-
-            {stats && (
-              <div className="grid grid-cols-2 gap-2.5">
-                {/* UNPTO Hours */}
-                <div className="p-3 rounded-2xl bg-[var(--sub-bg)] border border-[var(--border-color)]">
-                  <div className="text-[10px] font-black uppercase text-[var(--text-muted)] tracking-wider mb-0.5">UNPTO Hours</div>
-                  <div className={`text-xl font-black ${stats.unptoHrs > 0 ? 'text-[var(--swa-red)]' : 'text-[var(--pay-green)]'}`}>
-                    {stats.unptoHrs !== undefined ? Number(stats.unptoHrs.toFixed(1)) : 0}<span className="text-xs opacity-60 ml-0.5">h</span>
-                  </div>
-                  <div className="text-[10px] text-[var(--text-muted)] mt-1">
-                    UU Absences: <span className="font-bold text-[var(--text-main)]">{stats.uuCount || 0}</span>
-                  </div>
-                </div>
-
-                {/* Next Point Drop */}
-                <div className="p-3 rounded-2xl bg-[var(--sub-bg)] border border-[var(--border-color)]">
-                  <div className="text-[10px] font-black uppercase text-[var(--text-muted)] tracking-wider mb-0.5">Next Point Drop</div>
-                  <div className="text-xl font-black text-[var(--swa-blue)]">
-                    {getDaysUntil(stats.dropDateText) !== null 
-                      ? `${getDaysUntil(stats.dropDateText)}d` 
-                      : (stats.dropDateText && stats.dropDateText !== 'N/A' ? stats.dropDateText : 'None')}
-                  </div>
-                  <div className="text-[10px] text-[var(--text-muted)] mt-1">
-                    Date: <span className="font-bold text-[var(--text-main)]">{stats.dropDateText && stats.dropDateText !== 'N/A' ? stats.dropDateText : 'None'}</span>
-                  </div>
-                </div>
-
-                {/* Attendance Status */}
-                <div className="p-3 rounded-2xl bg-[var(--sub-bg)] border border-[var(--border-color)]">
-                  <div className="text-[10px] font-black uppercase text-[var(--text-muted)] tracking-wider mb-0.5">Attendance</div>
-                  <div className="text-xl font-black" style={{ color: stats.attColor || 'var(--pay-green)' }}>
-                    {stats.attLetter || 'Clean'}
-                  </div>
-                  <div className="text-[10px] text-[var(--text-muted)] mt-1">
-                    Level: <span className="font-bold text-[var(--text-main)]">{stats.attMet || 0}</span>
-                  </div>
-                </div>
-
-                {/* PTO Remaining */}
-                <div className="p-3 rounded-2xl bg-[var(--sub-bg)] border border-[var(--border-color)]">
-                  <div className="text-[10px] font-black uppercase text-[var(--text-muted)] tracking-wider mb-0.5">Avail PTO</div>
-                  <div className="text-xl font-black text-[var(--swa-blue)]">
-                    {formatPto(stats.ptoEnd || 0)}<span className="text-xs opacity-60 ml-0.5">h</span>
-                  </div>
-                  <div className="text-[10px] text-[var(--text-muted)] mt-1">
-                    HOL: <span className="font-bold text-[var(--text-main)]">{stats.holEnd ? (stats.holEnd / 8).toFixed(0) : 0} days</span>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            <button
-              onClick={() => {
-                setActiveSheet(null);
-                onOpenModal('ytdSummary');
-              }}
-              className="w-full py-2.5 rounded-xl bg-[var(--swa-blue)] text-white text-xs font-black uppercase tracking-wider hover:brightness-110 active:scale-98 transition shadow-sm flex items-center justify-center gap-1.5"
-            >
-              <span>View Full YTD & Pay Breakdown</span>
-              <ChevronRight size={14} />
-            </button>
-          </div>
-        </div>
+          )}
+          <button
+            onClick={() => { close(); onOpenModal('ytdSummary'); }}
+            className="btn-primary w-full justify-center !py-3"
+          >
+            See full pay breakdown <ChevronRight size={16} />
+          </button>
+        </Sheet>
       )}
 
-      {/* Mobile Slide-Up Menu Drawer */}
       {activeSheet === 'menu' && (
-        <div 
-          className="fixed inset-0 z-[110] flex items-end justify-center bg-black/60 backdrop-blur-xs md:hidden animate-in fade-in"
-          onClick={(e) => { if (e.target === e.currentTarget) setActiveSheet(null); }}
-        >
-          <div className="w-full bg-[var(--card-bg)] border-t border-[var(--border-color)] rounded-t-3xl shadow-2xl p-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] space-y-3.5 max-h-[88dvh] overflow-y-auto animate-in slide-in-from-bottom-6">
-            <div className="w-12 h-1.5 bg-gray-300 dark:bg-gray-700 rounded-full mx-auto -mt-1 mb-1"></div>
-            
-            <div className="flex items-center justify-between border-b border-[var(--border-color)] pb-2.5">
-              <div className="flex items-center gap-2">
-                <Menu size={18} className="text-[var(--swa-blue)]" />
-                <h3 className="text-sm font-black text-[var(--text-main)] m-0">Quick Menu & Tools</h3>
+        <Sheet title="Menu & tools" eyebrow="Menu" icon={<Menu className="w-6 h-6" />} accent="var(--swa-blue)" onClose={close}>
+          <PWAInstallPrompt variant="menu-item" />
+
+          {/* Cloud sync */}
+          <div className="sub-card !p-3.5 space-y-2.5" style={{ ['--tone' as any]: user && (cloudSyncState === 'error' || cloudSyncError) ? 'var(--swa-red)' : user ? 'var(--pay-green)' : 'var(--text-muted)' }}>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="ql-row-icon !w-9 !h-9"><Cloud size={17} /></span>
+                <div className="min-w-0">
+                  <div className="text-[13px] font-extrabold text-[var(--text-main)] truncate">
+                    {!user ? 'Cloud sync is off' : cloudSyncState === 'error' || cloudSyncError ? 'Sync failed' : 'Cloud sync on'}
+                  </div>
+                  <div className="text-[11px] font-semibold text-[var(--text-muted)] truncate">
+                    {user ? `Signed in as ${user.email?.split('@')[0]}` : 'Sign in to back up and use other devices'}
+                  </div>
+                </div>
               </div>
-              <button 
-                onClick={() => setActiveSheet(null)}
-                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--hover-bg)] active:scale-90 transition-all cursor-pointer"
-                aria-label="Close"
-              >
-                <X size={20} />
-              </button>
-            </div>
-
-            {/* PWA Home Screen Install Item */}
-            <PWAInstallPrompt variant="menu-item" />
-
-            {/* Cloud Sync Status & Actions */}
-            <div className="p-3 rounded-2xl bg-[var(--sub-bg)] border border-[var(--border-color)] space-y-2">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Cloud
-                    size={16}
-                    className={
-                      !user
-                        ? "text-[var(--text-muted)]"
-                        : cloudSyncState === 'error' || cloudSyncError
-                        ? "text-[var(--swa-red)]"
-                        : "text-[var(--pay-green)]"
-                    }
-                  />
-                  <span className="text-xs font-bold text-[var(--text-main)]">
-                    {!user
-                      ? 'Cloud Sync (Offline)'
-                      : cloudSyncState === 'error' || cloudSyncError
-                      ? `Sync Failed (${user.email?.split('@')[0]})`
-                      : `Signed in as ${user.email?.split('@')[0]}`}
-                  </span>
-                </div>
-                {user ? (
-                  <button 
-                    onClick={logout}
-                    className="text-[10px] font-black text-[var(--swa-red)] hover:underline"
-                  >
-                    Sign Out
-                  </button>
-                ) : (
-                  <button 
-                    onClick={login}
-                    className="px-2.5 py-1 rounded-lg bg-[var(--swa-blue)] text-white text-[10px] font-black uppercase tracking-wider"
-                  >
-                    Sign In
-                  </button>
-                )}
-              </div>
-              {user && (cloudSyncState === 'error' || cloudSyncError) && (
-                <div className="text-[11px] font-semibold text-rose-500 bg-rose-500/10 border border-rose-500/30 rounded-lg px-2.5 py-1.5 break-words">
-                  {cloudSyncError || 'Cloud sync failed. Check network or retry Push.'}
-                </div>
-              )}
-
-              {user && (
-                <div className="flex gap-2 pt-1">
-                  <button
-                    onClick={forceSyncToCloud}
-                    className="flex-1 py-1.5 rounded-lg bg-[var(--card-bg)] border border-[var(--border-color)] text-[10px] font-bold text-[var(--text-main)] flex items-center justify-center gap-1 active:scale-95"
-                  >
-                    <RefreshCw size={11} />
-                    <span>Push to Cloud</span>
-                  </button>
-                  <button
-                    onClick={pullFromCloud}
-                    className="flex-1 py-1.5 rounded-lg bg-[var(--card-bg)] border border-[var(--border-color)] text-[10px] font-bold text-[var(--text-main)] flex items-center justify-center gap-1 active:scale-95"
-                  >
-                    <Download size={11} />
-                    <span>Pull Cloud Data</span>
-                  </button>
-                </div>
+              {user ? (
+                <button onClick={logout} className="day-chip !min-h-11 !px-3 shrink-0">Sign out</button>
+              ) : (
+                <button onClick={login} className="day-chip is-active !min-h-11 !px-3.5 shrink-0">Sign in</button>
               )}
             </div>
-
-            {/* Action Grid */}
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                onClick={() => {
-                  setActiveSheet(null);
-                  onOpenModal('bidLineImport');
-                }}
-                className="p-3 rounded-2xl bg-[var(--sub-bg)] border border-[var(--border-color)] text-left hover:bg-[var(--hover-bg)] active:scale-95 transition"
-              >
-                <FileSpreadsheet size={16} className="text-[var(--swa-blue)] mb-1" />
-                <div className="text-xs font-bold text-[var(--text-main)]">Bid Line (.xlsx)</div>
-                <div className="text-[10px] text-[var(--text-muted)]">Select Tab & Line</div>
-              </button>
-
-              <button
-                onClick={() => {
-                  setActiveSheet(null);
-                  onOpenSettings();
-                }}
-                className="p-3 rounded-2xl bg-[var(--sub-bg)] border border-[var(--border-color)] text-left hover:bg-[var(--hover-bg)] active:scale-95 transition"
-              >
-                <SettingsIcon size={16} className="text-[var(--swa-blue)] mb-1" />
-                <div className="text-xs font-bold text-[var(--text-main)]">Settings</div>
-                <div className="text-[10px] text-[var(--text-muted)]">Salary, Hire Date, Levels</div>
-              </button>
-
-              <button
-                onClick={() => {
-                  setActiveSheet(null);
-                  onOpenModal('fmlaManager');
-                }}
-                className="p-3 rounded-2xl bg-[var(--sub-bg)] border border-[var(--border-color)] text-left hover:bg-[var(--hover-bg)] active:scale-95 transition"
-              >
-                <ShieldCheck size={16} className="text-[var(--swa-yellow)] mb-1" />
-                <div className="text-xs font-bold text-[var(--text-main)]">FMLA & Cases</div>
-                <div className="text-[10px] text-[var(--text-muted)]">Balances and Expirations</div>
-              </button>
-
-              <button
-                onClick={() => {
-                  setActiveSheet(null);
-                  onOpenModal('payHistory');
-                }}
-                className="p-3 rounded-2xl bg-[var(--sub-bg)] border border-[var(--border-color)] text-left hover:bg-[var(--hover-bg)] active:scale-95 transition"
-              >
-                <DollarSign size={16} className="text-[var(--pay-green)] mb-1" />
-                <div className="text-xs font-bold text-[var(--text-main)]">Pay Tables</div>
-                <div className="text-[10px] text-[var(--text-muted)]">Step Scales & Rates</div>
-              </button>
-
-              <button
-                onClick={() => {
-                  setActiveSheet(null);
-                  onOpenGuide();
-                }}
-                className="p-3 rounded-2xl bg-[var(--sub-bg)] border border-[var(--border-color)] text-left hover:bg-[var(--hover-bg)] active:scale-95 transition"
-              >
-                <CalendarCheck size={16} className="text-purple-500 mb-1" />
-                <div className="text-xs font-bold text-[var(--text-main)]">User Guide</div>
-                <div className="text-[10px] text-[var(--text-muted)]">Rules & Shift Codes</div>
-              </button>
-            </div>
-
-            {/* Theme Toggle */}
-            <div className="pt-1 flex items-center justify-between px-1">
-              <span className="text-xs font-bold text-[var(--text-muted)]">Color Theme:</span>
-              <div className="flex gap-1.5">
-                {(['light', 'dark', 'ocean', 'sunset', 'forest'] as ThemeType[]).map((t) => (
-                  <button
-                    key={t}
-                    onClick={() => toggleTheme(t)}
-                    className={`px-2 py-1 rounded-lg text-xs capitalize font-bold transition ${
-                      theme === t
-                        ? 'bg-[var(--swa-blue)] text-white shadow-xs'
-                        : 'bg-[var(--sub-bg)] text-[var(--text-muted)] hover:text-[var(--text-main)]'
-                    }`}
-                  >
-                    {t}
-                  </button>
-                ))}
+            {user && (cloudSyncState === 'error' || cloudSyncError) && (
+              <div className="text-[12px] font-semibold text-[var(--text-main)] bg-[var(--swa-red)]/10 border border-[var(--swa-red)]/30 rounded-xl px-3 py-2 break-words">
+                {cloudSyncError || 'Cloud sync failed. Check your connection, then tap Push.'}
               </div>
+            )}
+            {user && (
+              <div className="grid grid-cols-2 gap-2">
+                <button onClick={forceSyncToCloud} className="day-chip gap-1.5"><RefreshCw size={14} /> Push to cloud</button>
+                <button onClick={pullFromCloud} className="day-chip gap-1.5"><Download size={14} /> Pull from cloud</button>
+              </div>
+            )}
+          </div>
+
+          {/* Tools */}
+          <div className="grid grid-cols-1 gap-2">
+            {[
+              { t: 'Import bid line', d: 'Pick your line from the bid workbook', icon: <FileSpreadsheet size={18} />, tone: 'var(--swa-blue)', go: () => onOpenModal('bidLineImport') },
+              { t: 'Pay & PTO settings', d: 'Salary, hire date, level', icon: <SettingsIcon size={18} />, tone: 'var(--swa-blue)', go: () => onOpenSettings() },
+              { t: 'FMLA cases', d: 'Balances and expiration dates', icon: <ShieldCheck size={18} />, tone: 'var(--ra-teal)', go: () => onOpenModal('fmlaManager') },
+              { t: 'Pay history', d: 'Raises, promotions and rates', icon: <DollarSign size={18} />, tone: 'var(--pay-green)', go: () => onOpenModal('payHistory') },
+              { t: 'User guide', d: 'Rules and shift codes explained', icon: <BookOpen size={18} />, tone: 'var(--ra-purple)', go: () => onOpenGuide() },
+            ].map(item => (
+              <button key={item.t} onClick={() => { close(); item.go(); }} className="ql-row w-full" style={{ ['--tone' as any]: item.tone }}>
+                <span className="ql-row-icon">{item.icon}</span>
+                <span className="min-w-0 text-left">
+                  <span className="block text-[13px] font-extrabold text-[var(--text-main)]">{item.t}</span>
+                  <span className="block text-[11px] font-semibold text-[var(--text-muted)]">{item.d}</span>
+                </span>
+                <ChevronRight size={16} className="ml-auto text-[var(--text-muted)]" />
+              </button>
+            ))}
+          </div>
+
+          {/* Theme */}
+          <div>
+            <p className="section-eyebrow !mb-2">Color theme</p>
+            <div className="grid grid-cols-5 gap-1.5" role="radiogroup" aria-label="Color theme">
+              {(['light', 'dark', 'ocean', 'sunset', 'forest'] as ThemeType[]).map((t) => (
+                <button
+                  key={t}
+                  role="radio"
+                  aria-checked={theme === t}
+                  onClick={() => toggleTheme(t)}
+                  className={`day-chip capitalize !text-[11px] !px-1 ${theme === t ? 'is-active' : ''}`}
+                >
+                  {t}
+                </button>
+              ))}
             </div>
           </div>
-        </div>
+        </Sheet>
       )}
     </>
   );

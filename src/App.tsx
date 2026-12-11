@@ -29,6 +29,7 @@ import { useOnlineStatus } from './hooks/useOnlineStatus';
 const loadModalsChunk = () => import('./components/Modals').then((m) => ({ default: m.Modals }));
 const LazyModals = lazy(loadModalsChunk);
 import { FlightDeck } from './components/FlightDeck';
+import { describeEntry } from './utils/scheduleInsights';
 import { ShortcutsOverlay } from './components/ShortcutsOverlay';
 const LazyBidLineImportModal = lazy(() =>
   import('./components/BidLineImportModal').then((m) => ({ default: m.BidLineImportModal }))
@@ -635,6 +636,10 @@ export default function App() {
     if (warning) {
       setPtoWarningMessage(warning);
       openModal('ptoWarning');
+    } else {
+      const shiftName = describeEntry({ type, hrs: h, ...extraOptions } as any);
+      const dayName = d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+      showToast(`Logged ${shiftName} on ${dayName}.`, 'success', { label: 'Undo', onClick: () => undoLogs() });
     }
   };
 
@@ -1864,7 +1869,7 @@ export default function App() {
       </div>
       )}
 
-      <footer className="mt-auto pt-8 pb-16 md:pb-6 px-6 text-center" data-testid="app-footer">
+      <footer className="mt-auto pt-8 pb-36 md:pb-6 px-6 text-center" data-testid="app-footer">
         <p className="text-[10px] text-[var(--text-muted)] max-w-2xl mx-auto leading-relaxed opacity-60">
           <span className="font-bold text-[var(--swa-red)] uppercase tracking-widest mr-1">Disclaimer:</span>
           Use at your own risk. You are solely responsible for keeping track of your own balances and updating your schedules accurately on this app. This tool is for estimation and tracking purposes only.
@@ -1894,8 +1899,10 @@ export default function App() {
         whileTap={{ scale: 0.9 }}
         onClick={() => setIsLocked(!isLocked)}
         data-testid="floating-lock-btn"
-        className={`fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:bottom-[calc(1.5rem+env(safe-area-inset-bottom))] right-4 sm:right-6 w-12 sm:w-14 h-12 sm:h-14 rounded-full flex items-center justify-center shadow-2xl z-[90] transition-all lock-toggle ${isLocked ? 'bg-[var(--swa-red)] text-white' : 'bg-[var(--swa-blue)] text-white'}`}
-        title={isLocked ? "Calendar is Locked" : "Calendar is Unlocked"}
+        className={`fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:bottom-[calc(1.5rem+env(safe-area-inset-bottom))] right-4 sm:right-6 w-12 sm:w-14 h-12 sm:h-14 rounded-full flex items-center justify-center shadow-2xl ring-4 ring-[var(--card-bg)] z-[90] transition-all lock-toggle ${isLocked ? 'bg-[var(--swa-red)] text-white' : 'bg-[var(--swa-blue)] text-white'}`}
+        title={isLocked ? "Calendar is locked. Tap to unlock editing." : "Calendar is unlocked. Tap to lock it against accidental changes."}
+        aria-label={isLocked ? "Unlock calendar" : "Lock calendar"}
+        aria-pressed={isLocked}
       >
         {isLocked ? <Lock size={20} className="sm:w-6 sm:h-6" /> : <Unlock size={20} className="sm:w-6 sm:h-6" />}
       </motion.button>
@@ -1958,7 +1965,7 @@ export default function App() {
           setActiveDate(dateStr);
           openModal('addBlock');
         }}
-        defaultDate={quickLogTargetDate || activeDate}
+        defaultDate={quickLogTargetDate}
         isLocked={isLocked}
       />
 

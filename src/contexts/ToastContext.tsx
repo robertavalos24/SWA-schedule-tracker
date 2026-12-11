@@ -3,14 +3,20 @@ import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react';
 
 type ToastType = 'success' | 'error' | 'info' | 'warning';
 
+export interface ToastAction {
+  label: string;
+  onClick: () => void;
+}
+
 interface Toast {
   id: string;
   message: string;
   type: ToastType;
+  action?: ToastAction;
 }
 
 interface ToastContextType {
-  showToast: (message: string, type?: ToastType) => void;
+  showToast: (message: string, type?: ToastType, action?: ToastAction) => void;
 }
 
 const ToastContext = createContext<ToastContextType | undefined>(undefined);
@@ -26,11 +32,11 @@ export const useToast = () => {
 export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [toasts, setToasts] = useState<Toast[]>([]);
 
-  const showToast = useCallback((message: string, type: ToastType = 'info') => {
+  const showToast = useCallback((message: string, type: ToastType = 'info', action?: ToastAction) => {
     const id = Math.random().toString(36).substr(2, 9);
-    setToasts((prev) => [...prev, { id, message, type }]);
+    setToasts((prev) => [...prev, { id, message, type, action }]);
     
-    const duration = type === 'error' ? 6500 : 3000;
+    const duration = type === 'error' ? 6500 : action ? 6000 : 3000;
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, duration);
@@ -57,11 +63,20 @@ export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) =
             {toast.type === 'error' && <AlertCircle size={18} className="text-red-500 dark:text-red-400 shrink-0 mt-0.5" />}
             {toast.type === 'info' && <Info size={18} className="text-blue-500 dark:text-blue-400 shrink-0 mt-0.5" />}
             
-            <span className="text-sm font-medium break-words">{toast.message}</span>
+            <span className="text-sm font-medium break-words" role="status">{toast.message}</span>
+            {toast.action && (
+              <button
+                onClick={() => { toast.action!.onClick(); removeToast(toast.id); }}
+                className="ml-1 shrink-0 px-2.5 py-1 rounded-lg text-xs font-extrabold underline-offset-2 bg-black/5 dark:bg-white/10 hover:bg-black/10 dark:hover:bg-white/20 transition-colors cursor-pointer"
+              >
+                {toast.action.label}
+              </button>
+            )}
             
             <button 
               onClick={() => removeToast(toast.id)}
               className="ml-2 p-1 rounded-md hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
+              aria-label="Dismiss"
             >
               <X size={14} />
             </button>

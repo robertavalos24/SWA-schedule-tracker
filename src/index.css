@@ -447,6 +447,81 @@
   }
   .year-stat-label { @apply text-[8.5px] font-extrabold uppercase tracking-wider mb-0.5 truncate; color: var(--tone); }
 
+  /* ---------- Bottom sheets & quick log ---------- */
+  .sheet-handle { @apply w-11 h-1.5 rounded-full mx-auto; background: color-mix(in srgb, var(--text-muted) 35%, transparent); }
+  .day-chip {
+    @apply inline-flex items-center justify-center min-h-11 px-2 rounded-xl border border-[var(--border-color)] text-[12px] font-extrabold text-[var(--text-main)] cursor-pointer transition-all active:scale-[0.97] select-none;
+    --tone: var(--swa-blue);
+    background-color: color-mix(in srgb, var(--sub-bg) 70%, transparent);
+  }
+  .day-chip:hover { border-color: color-mix(in srgb, var(--tone) 45%, var(--border-color)); }
+  .day-chip.is-active {
+    @apply text-white border-transparent;
+    background: var(--tone);
+    box-shadow: 0 6px 14px -8px var(--tone);
+  }
+  [data-theme]:not([data-theme="light"]) .day-chip.is-active { color: var(--bg-grey); }
+  .ql-main {
+    @apply flex flex-col items-start gap-1 text-left rounded-2xl border px-3 pt-3 pb-3.5 min-h-[7.25rem] cursor-pointer transition-all active:scale-[0.97] disabled:opacity-45 disabled:cursor-not-allowed;
+    border-color: color-mix(in srgb, var(--tone) 35%, var(--border-color));
+    background: linear-gradient(160deg, color-mix(in srgb, var(--tone) 16%, var(--card-bg)), var(--card-bg) 75%);
+  }
+  .ql-main:hover:not(:disabled) { border-color: var(--tone); transform: translateY(-1px); }
+  .ql-main-icon {
+    @apply w-10 h-10 rounded-xl flex items-center justify-center mb-1.5;
+    color: var(--tone);
+    background: color-mix(in srgb, var(--tone) 16%, var(--card-bg));
+  }
+  .ql-row {
+    @apply flex items-center gap-3 rounded-2xl border border-[var(--border-color)] px-3 py-2.5 min-h-14 cursor-pointer transition-all active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed;
+    background-color: color-mix(in srgb, var(--sub-bg) 60%, transparent);
+  }
+  .rounded-2xl > .ql-row { @apply border-0 rounded-none; }
+  .ql-row:hover:not(:disabled) { border-color: color-mix(in srgb, var(--tone) 50%, var(--border-color)); background-color: color-mix(in srgb, var(--tone) 8%, var(--card-bg)); }
+  .ql-row-icon {
+    @apply w-9 h-9 rounded-xl flex items-center justify-center shrink-0;
+    color: var(--tone);
+    background: color-mix(in srgb, var(--tone) 14%, var(--card-bg));
+  }
+
+  /* ---------- Mobile bottom nav ---------- */
+  .mobile-nav {
+    background: color-mix(in srgb, var(--card-bg) 88%, transparent);
+    backdrop-filter: blur(18px) saturate(1.3);
+    -webkit-backdrop-filter: blur(18px) saturate(1.3);
+    border-top: 1px solid var(--border-color);
+    box-shadow: 0 -10px 30px -18px rgba(15, 23, 42, 0.35);
+  }
+  .nav-item {
+    @apply relative flex-1 flex flex-col items-center justify-center gap-1 min-h-12 px-1 text-[var(--text-muted)] cursor-pointer transition-colors active:scale-95 whitespace-nowrap;
+  }
+  .nav-item span { @apply text-[10.5px] font-bold leading-none; }
+  .nav-item:hover { color: var(--text-main); }
+  .nav-item.is-active { color: var(--swa-blue); }
+  .nav-item.is-active::before {
+    content: ""; position: absolute; top: 0.45rem; width: 2.75rem; height: 1.75rem; border-radius: 999px;
+    background: color-mix(in srgb, var(--swa-blue) 14%, transparent); z-index: -1;
+  }
+  .nav-fab {
+    @apply w-14 h-14 -mt-6 rounded-full text-white flex items-center justify-center cursor-pointer transition-all active:scale-90;
+    background: linear-gradient(135deg, var(--swa-blue), color-mix(in srgb, var(--swa-blue) 65%, var(--ra-purple)));
+    box-shadow: 0 0 0 5px var(--card-bg), 0 12px 24px -8px color-mix(in srgb, var(--swa-blue) 85%, transparent);
+  }
+  .nav-fab:hover { filter: brightness(1.08); }
+
+  /* ---------- Sub cards (small stat tiles inside sheets and popups) ---------- */
+  .sub-card {
+    @apply relative rounded-2xl border p-3 overflow-hidden;
+    --tone: var(--swa-blue);
+    border-color: color-mix(in srgb, var(--tone) 22%, var(--border-color));
+    background: linear-gradient(160deg, color-mix(in srgb, var(--tone) 9%, var(--card-bg)), var(--card-bg) 80%);
+  }
+  .sub-card-label { @apply text-[10px] font-extrabold uppercase tracking-[0.08em] mb-1; color: var(--tone); }
+  .sub-card-value { @apply text-[22px] font-extrabold tracking-tight leading-tight text-[var(--text-main)] tabular-nums; }
+  .sub-card-value small { @apply text-[12px] font-bold text-[var(--text-muted)] ml-0.5; }
+  .sub-card-foot { @apply text-[11px] font-semibold text-[var(--text-muted)] mt-1; }
+  .sub-card-foot b { @apply text-[var(--text-main)] font-extrabold; }
+
   /* ---------- Modal headers ---------- */
   .modal-box h3 { letter-spacing: -0.01em; font-weight: 800; }
   .modal-box input:not([type=checkbox]):not([type=radio]):focus, .modal-box select:focus, .modal-box textarea:focus {
