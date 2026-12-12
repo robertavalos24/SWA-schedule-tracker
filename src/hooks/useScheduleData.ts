@@ -127,8 +127,9 @@ export const purgeAllPersonalBrowserStorage = (options?: { includeSession?: bool
       if (!k) continue;
       if (
         (k.startsWith('swa_') && !ALLOWED_UI_LOCAL_KEYS.has(k)) ||
-        k.startsWith('firebase:') ||
-        k.startsWith('firebaseLocalStorage')
+        // The remembered Google sign-in is kept until sign-out or timeout (see firebase.ts);
+        // it is only cleared here on the signed-out / sign-out paths.
+        (options?.includeSession && (k.startsWith('firebase:') || k.startsWith('firebaseLocalStorage')))
       ) {
         localKeysToRemove.push(k);
       }

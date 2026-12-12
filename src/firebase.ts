@@ -12,6 +12,8 @@ import {
   getAuth,
   setPersistence,
   browserSessionPersistence,
+  browserLocalPersistence,
+  indexedDBLocalPersistence,
   inMemoryPersistence,
   browserPopupRedirectResolver,
   GoogleAuthProvider,
@@ -25,15 +27,52 @@ import {
 } from 'firebase/auth';
 import firebaseConfig from '../firebase-applet-config.json';
 
-/**
- * Purges any persistent Firebase Auth / Firestore artifacts from localStorage and IndexedDB
- * so login tokens and schedule records NEVER persist on disk across tab closes, logoffs, or sign-outs.
- */
-export function purgePersistentFirebaseCaches(options?: { clearSessionAuthKeys?: boolean }): void {
-  if (typeof window === 'undefined') return;
+/* ------------------------------------------------------------------ */
+/* Remembered sign-in with an inactivity timeout                        */
+/* ------------------------------------------------------------------ */
 
-  // 1. Remove any legacy firebase:* keys from persistent localStorage
+/** How long the browser stays signed in without the app being used. */
+export const AUTH_MAX_IDLE_DAYS = 30;
+const AUTH_MAX_IDLE_MS = AUTH_MAX_IDLE_DAYS * 24 * 60 * 60 * 1000;
+const AUTH_LAST_ACTIVE_KEY = 'luv_auth_last_active';
+
+const readLastActive = (): number | null => {
   try {
+    const v = window.localStorage.getItem(AUTH_LAST_ACTIVE_KEY);
+    const n = v ? parseInt(v, 10) : NaN;
+    return Number.isFinite(n) ? n : null;
+  } catch {
+    return null;
+  }
+};
+
+/** Records that the signed-in user is using the app (sliding inactivity window). */
+export const markAuthActivity = (): void => {
+  try { window.localStorage.setItem(AUTH_LAST_ACTIVE_KEY, String(Date.now())); } catch {}
+};
+
+const clearAuthActivity = (): void => {
+  try { window.localStorage.removeItem(AUTH_LAST_ACTIVE_KEY); } catch {}
+};
+
+/** True when a remembered sign-in exists but has gone unused for longer than the limit. */
+export const isAuthSessionExpired = (): boolean => {
+  const last = readLastActive();
+  return last !== null && Date.now() - last > AUTH_MAX_IDLE_MS;
+};
+
+/**
+ * Purges Firebase artifacts from browser storage.
+ * - Firestore disk caches are always removed (schedule records never persist on disk).
+ * - The remembered sign-in (firebase:* keys and firebaseLocalStorageDb) is removed only when
+ *   clearAuth is set: on sign-out, or when the sign-in has timed out.
+ */
+export function purgePersistentFirebaseCaches(options?: { clearSessionAuthKeys?: boolean; clearAuth?: boolean }): void {
+  if (typeof window === 'undefined') return;
+  const clearAuth = !!(options?.clearAuth || options?.clearSessionAuthKeys);
+
+  // 1. Remove remembered sign-in keys from localStorage (sign-out / timeout only)
+  if (clearAuth) try {
     const localKeysToRemove: string[] = [];
     for (let i = 0; i < window.localStorage.length; i++) {
       const k = window.localStorage.key(i);
@@ -42,6 +81,7 @@ export function purgePersistentFirebaseCaches(options?: { clearSessionAuthKeys?:
       }
     }
     localKeysToRemove.forEach((k) => window.localStorage.removeItem(k));
+    clearAuthActivity();
   } catch {}
 
   // 2. Optionally remove sessionStorage auth keys on explicit sign-out
@@ -60,10 +100,9 @@ export function purgePersistentFirebaseCaches(options?: { clearSessionAuthKeys?:
 
   // 3. Delete legacy persistent IndexedDB stores (firebaseLocalStorageDb & firestore caches)
   if (window.indexedDB) {
-    const knownPersistentDbs = [
-      'firebaseLocalStorageDb',
-      'firebase-heartbeat-database',
-    ];
+    const knownPersistentDbs = clearAuth
+      ? ['firebaseLocalStorageDb', 'firebase-heartbeat-database']
+      : ['firebase-heartbeat-database'];
     for (const name of knownPersistentDbs) {
       try {
         window.indexedDB.deleteDatabase(name);
@@ -78,7 +117,7 @@ export function purgePersistentFirebaseCaches(options?: { clearSessionAuthKeys?:
             dbs.forEach((dbInfo) => {
               if (
                 dbInfo.name &&
-                (dbInfo.name.includes('firestore') || dbInfo.name === 'firebaseLocalStorageDb')
+                (dbInfo.name.includes('firestore') || (clearAuth && dbInfo.name === 'firebaseLocalStorageDb'))
               ) {
                 try {
                   window.indexedDB.deleteDatabase(dbInfo.name);
@@ -92,25 +131,26 @@ export function purgePersistentFirebaseCaches(options?: { clearSessionAuthKeys?:
   }
 }
 
-// Sweep any leftover disk auth/firestore caches from older builds BEFORE initializing Firebase Auth
-purgePersistentFirebaseCaches();
+// Before Firebase Auth starts: drop Firestore disk caches, and drop the remembered
+// sign-in only if it has gone unused for longer than AUTH_MAX_IDLE_DAYS.
+purgePersistentFirebaseCaches({ clearAuth: isAuthSessionExpired() });
 
 // Initialize Firebase App
 const app = initializeApp(firebaseConfig);
 
-// Initialize Firebase Authentication strictly with Tab-Scoped Persistence:
-// 1. browserSessionPersistence (lives ONLY in tab sessionStorage — automatically destroyed when tab/browser closes or OS logs off)
-// 2. inMemoryPersistence (fallback if sessionStorage is restricted in partitioned contexts)
+// Remember the sign-in on this browser (survives refreshes and restarts) until the user
+// signs out or it goes unused for AUTH_MAX_IDLE_DAYS. Falls back to tab-only or memory
+// storage where the browser blocks persistent storage.
 let auth: Auth;
 try {
   auth = initializeAuth(app, {
-    persistence: [browserSessionPersistence, inMemoryPersistence],
+    persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence, inMemoryPersistence],
     popupRedirectResolver: browserPopupRedirectResolver,
   });
 } catch (err) {
-  console.warn('Firebase initializeAuth note (already initialized, enforcing session persistence):', err);
+  console.warn('Firebase initializeAuth note (already initialized, using remembered sign-in):', err);
   auth = getAuth(app);
-  setPersistence(auth, browserSessionPersistence).catch(() => {});
+  setPersistence(auth, indexedDBLocalPersistence).catch(() => {});
 }
 
 // Initialize Cloud Firestore with memoryLocalCache and auto-detected long polling
@@ -235,8 +275,38 @@ export const initAuth = (
     document.addEventListener('visibilitychange', handleVisibilityTokenCheck);
   }
 
+  // Inactivity timeout: refresh the "last active" time while the app is used, and sign
+  // out if the app is reopened after AUTH_MAX_IDLE_DAYS without use.
+  let lastMark = 0;
+  const checkIdleOrMark = () => {
+    if (!auth.currentUser) return;
+    if (isAuthSessionExpired()) {
+      console.info(`Signed out after ${AUTH_MAX_IDLE_DAYS} days of inactivity.`);
+      signOut(auth).catch(() => {});
+      return;
+    }
+    const now = Date.now();
+    if (now - lastMark > 60 * 1000) { // write at most once a minute
+      lastMark = now;
+      markAuthActivity();
+    }
+  };
+  const onVisible = () => { if (document.visibilityState === 'visible') checkIdleOrMark(); };
+  if (typeof window !== 'undefined') {
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', checkIdleOrMark);
+    window.addEventListener('pointerdown', checkIdleOrMark, { passive: true });
+    window.addEventListener('keydown', checkIdleOrMark);
+  }
+
   const unsubAuth = onAuthStateChanged(auth, async (user: User | null) => {
     if (user) {
+      if (isAuthSessionExpired()) {
+        // Remembered sign-in went unused too long: end it instead of restoring it.
+        signOut(auth).catch(() => {});
+        return;
+      }
+      markAuthActivity();
       if (cachedAccessToken) {
         if (onAuthSuccess) onAuthSuccess(user, cachedAccessToken);
       } else if (!isSigningIn) {
@@ -252,22 +322,29 @@ export const initAuth = (
     unsubAuth();
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', handleVisibilityTokenCheck);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', checkIdleOrMark);
+      window.removeEventListener('pointerdown', checkIdleOrMark);
+      window.removeEventListener('keydown', checkIdleOrMark);
     }
   };
 };
 
 /**
  * Standard Google sign-in for Firebase & Firestore cloud synchronization.
- * Enforces browserSessionPersistence so closing the tab/browser always logs out cleanly.
+ * Remembers the sign-in on this browser until sign-out or AUTH_MAX_IDLE_DAYS of inactivity.
  */
 export const googleSignIn = async (): Promise<{ user: User; accessToken: string | null } | null> => {
   try {
     isSigningIn = true;
-    await setPersistence(auth, browserSessionPersistence).catch(() => {});
+    await setPersistence(auth, indexedDBLocalPersistence).catch(() =>
+      setPersistence(auth, browserLocalPersistence).catch(() => {})
+    );
     try {
       const result = await signInWithPopup(auth, googleProvider);
       const credential = GoogleAuthProvider.credentialFromResult(result);
       storeToken(credential?.accessToken || null);
+      markAuthActivity();
       return { user: result.user, accessToken: cachedAccessToken };
     } catch (popupErr: any) {
       const isBlocked =
@@ -294,11 +371,14 @@ export const googleSignIn = async (): Promise<{ user: User; accessToken: string 
 export const googleSignInForSheets = async (): Promise<{ user: User; accessToken: string | null } | null> => {
   try {
     isSigningIn = true;
-    await setPersistence(auth, browserSessionPersistence).catch(() => {});
+    await setPersistence(auth, indexedDBLocalPersistence).catch(() =>
+      setPersistence(auth, browserLocalPersistence).catch(() => {})
+    );
     try {
       const result = await signInWithPopup(auth, sheetsGoogleProvider);
       const credential = GoogleAuthProvider.credentialFromResult(result);
       storeToken(credential?.accessToken || null);
+      markAuthActivity();
       return { user: result.user, accessToken: cachedAccessToken };
     } catch (popupErr: any) {
       const isBlocked =
